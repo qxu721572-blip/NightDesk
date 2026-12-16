@@ -1,0 +1,26 @@
+{
+  "kind": "character",
+  "version": 1,
+  "id": "zhixia-01",
+  "name": "知夏",
+  "author": "夜读电台示例",
+  "license": "本示例角色配置可以修改和使用，不包含原画、音色或录像的授权。",
+  "hair": "#603E38",
+  "iris": "#558679",
+  "coat": "#397668",
+  "accent": "#F7B27D",
+  "cut": "bob",
+  "persona": "安静亲切，喜欢和听众聊雨声和窗前的小猫。",
+  "voice": "fixture-b",
+  "speed": 1,
+  "scene": "rain",
+  "actions": [
+    "idle",
+    "listen",
+    "page",
+    "nod",
+    "smile",
+    "speak",
+    "close"
+  ]
+}

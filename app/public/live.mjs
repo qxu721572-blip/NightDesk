@@ -1,0 +1,579 @@
+import {forHost} from './providers.mjs';
+import {hostAlerts} from './alerts.mjs';
+import {welcomeDesk} from './welcome.mjs';
+export {additions} from './providers.mjs';
+const $=id=>document.getElementById(id);
+const put=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text};
+const blocked=r=>['manual','stopped','ended','error'].includes(r.phase);
+const blob=(canvas,mime)=>new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('不能生成画面，请检查素材。')),mime,.9));
+const stamp=()=>new Date().toTimeString().slice(0,8);
+export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,playable,resume,ready,change}){
+ const feed=studio.feed,preview=$('panelPreview'),pen=preview.getContext('2d');
+ const still=document.createElement('canvas'),region=document.createElement('canvas'),video=document.createElement('video');
+ video.muted=true;video.playsInline=true;
+ let tools=null,host=null,source=null,choosing=false,anchor=null,box=null,closingReader=null,disposed=false;
+ async function request(operation,payload={},signal){
+   const {owner,operator}=auth(),binary=payload instanceof Blob;
+   if(!owner||!operator)throw Error('主控未连接，请等本机服务就绪。');
+   const res=await fetch('/api/desktop/'+operation,{method:'POST',cache:'no-store',signal,
+     headers:{'Content-Type':binary?'application/octet-stream':'application/json','x-desk-token':owner,'x-operator-proof':operator},
+     body:binary?payload:JSON.stringify(payload)});
+   const value=await res.json();
+   if(!res.ok)throw Error(value.error||'本机连接失败。');
+   return value
+ }
+ const notices=hostAlerts({bind,request,radio:r,notify,relay,onResume(){
+   if(source){
+     for(const row of source.rows.filter(row=>row.urgent))row.node.remove();
+     source.rows=source.rows.filter(row=>!row.urgent);
+     put('lastRead','已处理。继续识别新留言。')
+   }
+   update();change()
+ }});
+ // All three entry points drive the same Windows output. Only the advanced backup can open a browser.
+ const windows=[
+   ['liveShape','windowStart','windowEnd','windowStatus'],
+   ['outputShape','openProgram','closeProgram','outputWindowStatus'],
+   ['channelShape','channelMonitor','channelClose','channelWindowStatus']
+ ];
+ const shape=$('liveShape');
+ let windowMessage='',closingWindow=null;
+ for(const [ratio,open,close] of windows){
+   const select=$(ratio);
+   if(select!==shape){
+     select.replaceChildren(...Array.from(shape.children,o=>o.cloneNode(true)));select.value=shape.value
+   }
+   select.onchange=()=>{
+     for(const [id] of windows)$(id).value=select.value;
+     $('preview').dataset.layout=shape.value.split('-')[0];windowMessage='';change()
+   };
+   bind(open,openWindow);bind(close,()=>stopWindow())
+ }
+ $('preview').dataset.layout=shape.value.split('-')[0];
+ function windowControls(locked){
+   const web=feed.window&&!feed.window.closed,streaming=!!feed.bridgeActive;
+   const message=streaming?'编码器节目源正在使用，断开后可打开独立窗口。':
+     web&&!host?'备用网页已打开。切换独立窗口后声音回到主控。':
+     windowMessage||(shape.value.includes('-')?'按所选像素开窗。窗口超出屏幕时，可按 Esc 关闭或改用自适应。':'无边框 · 采集「NightDesk 节目画面」，主控出声。');
+   for(const [ratio,open,close,status] of windows){
+     $(ratio).disabled=!!host;
+     $(open).hidden=!!host;$(close).hidden=!host;
+     $(open).disabled=locked||!!host||streaming||!!closingWindow;
+     put(open,web?'切到独立窗口':'打开独立窗口');
+     put(status,message)
+   }
+   $('openWebProgram').disabled=!!host||streaming||locked;
+   const open=!!host?.presented;
+   if($('programWindow').dataset.open!==String(open))$('programWindow').dataset.open=String(open);
+   put('windowLamp',open?'已打开':host?'正在打开':web?'备用网页':'未打开')
+ }
+ const welcome=welcomeDesk({radio:r,sound,bind,studio,director,relay,notify,request,held:()=>notices.paused});
+ const watch=$('watchFrame'),mode=$('listenMode'),limit=$('replyLimit');
+ const names={local:'本机自动 · Windows 慧慧',review:'仅看留言',smart:'在线 AI'};
+ let hint='',warning=false;
+ function note(message,warn=false){hint=message;warning=warn;put('readerStatus',message);$('readerStatus').dataset.state=warn?'warn':''}
+ function panelLabel(){
+   const target=tools?.origin()?.platform;
+   return target==='bilibili'?'B 站聊天窗口':target==='wechat'?'视频号评论窗口':'抖音「互动消息区」'
+ }
+ function canPlay(){
+   return !r.busy&&playable(r.story)&&!r.muted&&mode.value!=='review'&&!r.canSkip&&!blocked(r)
+ }
+ function offer(){
+   const s=director.status,t=s?.text,v=s?.voice;
+   if(!t?.online||!t.enabled)return {error:'请先在「回复与配音」设置在线文字服务。'+(t?.reason||'')};
+   if(v.mode==='off'||v.online&&!v.enabled)return {error:v.reason||'请先设置回复声音。'};
+   const max=Math.min(5,t.budget-t.attempted,v.online?v.budget-v.attempted:5);
+   if(max<1)return {error:'服务可用次数已用完，请调整上限或用本机自动。'};
+   return {max,revision:s.revision,text:t.provider+(t.host?' · '+t.host:''),
+     voice:v.online?v.provider+(v.host?' · '+v.host:''):'Windows 慧慧（本机免费）',onlineVoice:v.online}
+ }
+ function options(locked){
+   const smart=mode.value==='smart',quote=smart?offer():null;
+   $('onlineTerms').hidden=!smart||!!source;
+   if(smart){
+     const max=quote.max||0;
+     if(max!==limit.length){
+       const selected=Number(limit.dataset.preferred)||3;
+       limit.replaceChildren(...Array.from({length:max},(_,i)=>new Option((i+1)+' 次',String(i+1))));
+       limit.value=String(Math.min(max,selected))
+     }
+     limit.parentElement.hidden=!max;
+     put('onlineHint',quote.error||'本机能答就不问模型。仅把其余选中的简短留言发给 '+quote.text+'。回复用 '+quote.voice+'。每轮最多一次文字'+(quote.onlineVoice?'、一次配音':'')+'请求，可能计费。取消、失败和不回应也占轮次，不上传画面。')
+   }
+   $('choosePanel').disabled=locked||choosing||!!closingReader||!ready()||!!quote?.error;
+   mode.disabled=limit.disabled=choosing;
+   const join=canPlay()?'播放故事并接入弹幕':mode.value==='review'?'接入弹幕':'接入弹幕并自动回应';
+   put('choosePanel',choosing?'请在系统窗口里选择…':smart&&!quote.error?'同意 '+limit.value+' 次 · '+join:join);
+   if(!hint)put('readerStatus',mode.value==='review'?'选'+panelLabel()+'。仅在本机识别，不自动出声。':
+     '选'+panelLabel()+'，保留「昵称：留言」。'+(canPlay()?'接入后播放当前故事。':'')+(smart?'本次授权到停止接入为止。':'仅识别所选窗口，不登录账号。'))
+ }
+ function update(){
+   const locked=disposed||!relay()||blocked(r);
+   if(!disposed&&!relay()){
+     if(source||host)notices.warn('connection','主控与本机服务断开，消息识别和节目画面已停止传送，请检查启动器。');
+     if(source)stopReader('主控连接已断开，窗口共享已停止。',false);
+     if(host)stopWindow('主控连接已断开，画面传送已停止。',false)
+   }
+   if(relay())notices.clear('connection');
+   notices.update(source);
+   windowControls(locked);
+   $('joinRow').hidden=!!source;$('liveActions').hidden=!source;
+   $('readBadge').dataset.state=source?.running&&!source.cropping?'on':warning?'warn':'';
+   put('readBadge',source?.running&&!source.cropping?'正在读取':source?'选取范围':choosing?'正在连接':'未接入');
+   if(source){
+     $('onlineTerms').hidden=true;
+     put('endReader',source.running?'停止接入':'取消选择');
+     put('liveMode',notices.paused?'等你处理 · 已暂停回应':names[source.mode]+(source.mode==='smart'?' · 剩 '+source.remaining+' 轮在线':''));
+     $('suspendReplies').hidden=notices.paused||source.cropping||!source.running||source.mode==='review'||!!source.off;
+     put('suspendReplies',source.suspended?'恢复回应':'暂停回应');
+     if(source.running&&!source.cropping)display(source)
+   }else if(!disposed)options(locked);
+   $('chatRoom').disabled=!!source||choosing;
+   if(!disposed)welcome.update()
+ }
+ mode.onchange=()=>{hint='';update();change()};
+ limit.onchange=()=>{limit.dataset.preferred=limit.value;update();change()};
+ function release(op){
+   if(!disposed&&relay())request(op).catch(e=>notify('已停止本页传送。'+e.message))
+ }
+ function stopWindow(message='独立窗口已关闭。',releaseHost=true){
+   if(!host)return;
+   clearTimeout(host.timer);host=null;feed.native=null;
+   if(releaseHost&&!disposed&&relay()){
+     closingWindow=request('close').catch(e=>{windowMessage=e.message}).finally(()=>{closingWindow=null;update()})
+   }
+   windowMessage=message;update()
+ }
+ async function frame(current){
+   const start=performance.now();
+   try{
+     const prepared=await feed.prepareWindow();
+     if(host!==current)return;
+     if(prepared===false){current.timer=setTimeout(()=>frame(current),50);return}
+     const jpeg=await blob(feed.nativeCanvas(current.layout,current.shortSide),'image/jpeg');
+     if(host!==current)return;
+     await request('frame',jpeg);
+     if(host!==current)return;
+     if(!current.presented){
+       current.presented=true;notices.clear('window');
+       if(feed.window&&!feed.window.closed)feed.close();
+       windowMessage='已打开 '+current.width+' × '+current.height+' · 采集「NightDesk 节目画面」。声音从主控播放，只保留一份。';
+       update()
+     }
+     current.timer=setTimeout(()=>frame(current),Math.max(0,50-(performance.now()-start)))
+   }catch(e){
+     if(host===current){
+       notices.warn('window',current.presented?'节目窗已关闭，请重新打开并核对采集画面。':'节目窗未能打开，请检查分辨率和窗口状态。');
+       stopWindow(e.message)
+     }
+   }
+ }
+ async function openWindow(){
+   if(host||closingWindow||blocked(r)||!relay()||feed.bridgeActive)return;
+   const [layout,sizeHint]=shape.value.split('-');
+   const current=host={layout,shortSide:sizeHint?Number(sizeHint):undefined};
+   feed.native=current;windowMessage='正在打开独立窗口…';update();
+   try{
+     await feed.prepareWindow();
+     if(host!==current)return;
+     const size=await request('open',{layout,shortSide:current.shortSide});
+     if(host!==current)return;
+     Object.assign(current,size);
+     frame(current)
+   }catch(e){
+     if(host===current){
+       notices.warn('window',current.presented?'节目窗已关闭，请重新打开并核对采集画面。':'节目窗未能打开，请检查分辨率和窗口状态。');
+       stopWindow(e.message)
+     }
+   }
+ }
+ function blocker(a){
+   if(notices.paused)return '等你处理 · 自动回应已暂停';
+   if(a.mode==='review')return '仅看留言，不自动回应';
+   if(a.off)return a.off;
+   if(a.suspended)return '已暂停回应';
+   if(r.muted)return '已静音';
+   if(r.reply?.welcome)return '正在播放欢迎语';
+   if(r.phase==='reply'||r.canSkip&&!r.pending?.welcome&&!r.pending?.atEnd)return '正在处理另一条互动';
+   if(r.phase!=='story')return r.phase==='paused'?'故事暂停中':'等故事开始播放';
+   if(director.configuring)return '正在设置服务';
+   if(r.providers.failText||r.providers.failVoice)return '文字或声音不可用';
+   const pace=director.block();
+   if(pace)return pace;
+   const left=Math.ceil((r.lastReply+60000-r.now())/1000);
+   if(left>0)return '回应冷却中，剩 '+left+' 秒';
+   const now=r.snapshot();
+   if(!r.story.clips.slice(r.part).some(c=>c.canReply))return '余下片段没有互动停顿';
+   if(now.next>=59)return '下个停顿超过一分钟';
+   return ''
+ }
+ function display(a){
+   const row=a.turn,g=row?.group;
+   const preparing=g&&r.waiting===g,pending=g&&r.pending===g,speaking=g&&r.reply===g;
+   const busy=!!(preparing||pending||speaking);
+   const hold=blocker(a);
+   let state=hold||'等待合适的新留言',answer='',why='',tone=hold?'warn':'';
+   if(busy){
+     const left=Math.max(1,Math.ceil(r.snapshot().next));
+     state=preparing?'已选中 · 正在准备回应':pending?'等故事停顿 · 约 '+left+' 秒后回应':'正在回应';
+     row.reason=state;row.state='selected';answer=pending||speaking?g.line:'';
+     why=(row.topic||'自动选评')+' · '+row.text;tone='selected'
+   }else if(row){
+     if(g?.done&&!row.finished){row.reason=g.reason;row.state='';row.finished=true}
+     if(row.spoken){
+       state='已回应 · '+row.time;answer=row.line;why=hold||'继续讲故事，等待下一条新留言';tone='selected'
+     }else if(row.finished){state='本条未播';why=row.reason;tone='warn'}
+   }
+   if(notices.paused){
+     state='等你处理 · 自动回应已暂停';tone='warn';answer='';why='请查看顶部提醒。处理后只回应新留言。'
+   }
+   if(!busy&&!why){
+     if(a.mode==='review')why='这里可直接查看每条留言，需要时再手动处理。';
+     else if(!r.busy)why='播放故事后才会自动回应。现在仍能看到新留言。';
+     else if(!a.total)why='接入后试发「你是机器人吗」。已有留言只显示，不补播。';
+     else why='每批挑一条，等段末再说。自动回应至少间隔一分钟。'
+   }
+   put('replyState',state);put('answerLine',answer);put('replyWhy',why);
+   $('responseNow').dataset.state=tone;
+   $('dismissReply').hidden=!busy;
+   put('liveTotals','新留言 '+a.total+' · 已回应 '+a.spoken);
+   a.rows=a.rows.filter(item=>{
+     const expired=r.now()-item.at>=60000;
+     if(expired&&a.turn===item&&!busy)a.turn=null;
+     if(expired&&!item.visible){item.node.remove();return false}
+     if(item.node.dataset.state!==item.state)item.node.dataset.state=item.state;
+     const why=item.node.lastChild;
+     const reason=expired&&!item.spoken&&!item.filtered?'仍在画面 · 已过回复时限':item.reason;
+     if(why.textContent!==reason)why.textContent=reason;
+     return true
+   });
+   if(!a.rows.length&&a.hadRows)put('lastRead','上一批留言已过期，继续等新留言。')
+ }
+ function append(a,row){
+   const node=document.createElement('li'),body=document.createElement('b'),time=document.createElement('time');
+   body.textContent=row.text;node.title=a.origin?.name||'选中窗口';time.textContent=row.time=stamp();
+   node.append(body,time,document.createElement('small'));
+   if(row.group){
+     node.tabIndex=0;node.setAttribute('role','button');
+     node.onclick=()=>{if(!r.groups.includes(row.group))return notify('这条留言已过期或处理完毕。');tools?.selected(row.group);change()};
+     node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();node.click()}}
+   }row.at=r.now();row.node=node;
+   $('readList').prepend(node);a.rows.unshift(row);a.hadRows=true;
+   if(a.rows.length>32){
+     const oldest=a.rows.findLastIndex(item=>!item.visible&&item!==a.turn);
+     a.rows.splice(oldest,1)[0].node.remove()
+   }
+ }
+ function handToHost(hold,rows){
+   const paused=notices.paused;
+   notices.pause(hold,rows);
+   if(!notices.paused||paused)return;
+   change();
+   welcome.yieldToViewer();tools?.yieldToViewer();
+   if(director.job?.automatic||r.pending?.automatic)cancelAuto('等你处理，未播的回应已取消')
+ }
+ async function reviewMessage(text){
+   const {hold}=await request('pauseReplies');
+   handToHost(hold,[{urgent:true,text:forHost(text)}]);
+   update()
+ }
+ function accept(a,result){
+   const {first,rows,accepted,matched,lines,overflow}=result;
+   if(result.hold)handToHost(result.hold,rows);
+   if(matched){a.readable=true;notices.clear('reader')}
+   else if(a.readable)notices.warn('reader','暂时读不到弹幕，请检查消息窗口是否最小化或被遮挡。');
+   a.bands=result.bands||[];
+   put('watchCount','识别 '+lines+' 行 · 留言 '+matched+' 条'+(matched>accepted?' · 过滤 '+(matched-accepted)+' 条':'')+(overflow?' · 仅取最近 16 条':''));
+   if(!matched)note(lines?'画面有字，没找到「昵称：留言」。请保留冒号，检查左侧选区。':'暂未识别到文字。请确认互动消息窗口没有最小化，选区能看到留言。',true);
+   else note('绿色框标出识别到的留言。画面只在这台电脑上处理。');
+   let pick=null,matchedRule=null;
+   for(const row of rows){
+     row.state=row.urgent?'urgent':row.filtered?'filtered':first?'old':'';
+     if(!row.filtered&&!result.hold&&!notices.paused){
+       const previous=r.groups.find(g=>g.text===row.text&&!g.done&&g.origin?.key===a.origin?.key);
+       row.group=r.receive(row.text,a.origin);
+       if(!first&&a.mode!=='review'){
+         const rule=tools?.match(row.group);
+         if(rule&&(!matchedRule||rule.priority>=matchedRule.rule.priority))matchedRule={row,rule}
+       }
+       if(row.group&&!previous)row.group.fromPanel=true;
+       if(!first)a.total++;
+       if(row.ticket)pick=row
+     }
+     append(a,row)
+   }
+   const visible=[...result.visible];
+   for(const row of a.rows){
+     const index=visible.lastIndexOf(row.filtered?'':row.text);
+     row.visible=index>=0;
+     if(row.visible)visible.splice(index,1)
+   }
+   if(rows.length){
+     const latest=rows.at(-1);
+     put('lastRead',result.hold?'自动回应已暂停，请查看顶部提醒。':first?'已有 '+rows.length+' 条 · 最近一条「'+latest.text+'」':'最新「'+latest.text+'」');
+     $('readList').scrollTop=0
+   }else if(!a.rows.length&&!a.hadRows){
+     put('lastRead',matched?'等待新留言。':'还没有读到留言。选区没问题的话，发一条新弹幕试试。')
+   }
+   if(matchedRule){
+     if(pick&&pick!==matchedRule.row)pick.reason='优先处理命中规则的留言';
+     pick=matchedRule.row;pick.topic='关键词 · '+matchedRule.rule.words
+   }
+   if(pick){
+     const g=pick.group;
+     const skip=blocker(a)||(!g||!r.groups.includes(g)?'留言已退出队列':'');
+     if(skip)pick.reason=skip;
+     else{
+       welcome.yieldToViewer();tools?.yieldToViewer();
+       a.turn=pick;tools?.selected(g);
+       if(matchedRule){
+         try{
+           const outcome=tools.execute(g,matchedRule.rule);
+           if(outcome){pick.reason=outcome;pick.finished=true;a.turn=null}
+         }catch(e){pick.reason=e.message;pick.finished=true;a.turn=null}
+         update();return
+       }
+       if(pick.online)a.remaining--;
+       director.automatic(g,async(id,signal)=>{
+         try{
+           const reply=await request('answer',{id,ticket:pick.ticket},signal);
+           if(a===source&&a.mode==='smart'){
+             a.remaining=reply.remaining;
+             if(reply.skipped)pick.reason=reply.skipped
+           }
+           return reply
+         }catch(e){
+           if(pick.online&&!signal.aborted&&!notices.paused)a.off='在线回应失败，已暂停计费请求。请检查服务后重新接入。';
+           throw e
+         }finally{
+           if(a===source&&a.mode==='smart'&&!a.remaining&&!a.off&&director.status?.voice.online)a.off='本次在线轮次已用完，仅看留言'
+         }
+       })
+     }
+   }
+   update()
+ }
+ function draw(a,changed){
+   const paint=watch.getContext('2d');
+   paint.drawImage(region,0,0);
+   for(const [top,bottom] of a.bands||[]){
+     const y=region.height*top/1000-3,h=(bottom-top)*region.height/1000+6;
+     paint.fillStyle='#6bebbc16';paint.fillRect(0,y,region.width,h);
+     paint.lineWidth=Math.max(1.5,region.width/235);paint.strokeStyle='#79dfbc';
+     paint.strokeRect(2,y,region.width-4,h)
+   }
+   put('watchTime',stamp()+(changed?' · 画面已更新':' · 画面未变'))
+ }
+ function cancelAuto(why){
+   if(director.job?.automatic)director.cancel(why);
+   else if(r.pending?.automatic||r.reply?.automatic)r.skip()
+ }
+ function wipeRows(){
+   $('readList').replaceChildren();
+   for(const id of ['lastRead','answerLine','replyWhy','watchTime','watchCount','liveTotals'])put(id,'');
+   watch.width=watch.height=1;
+   if($('zoomPanel').getAttribute('aria-expanded')==='true')$('zoomPanel').click()
+ }
+ function stopReader(message='已停止接入，窗口共享已结束。',releaseHost=true){
+   if(!source)return;
+   const a=source;source=null;
+   if(message.startsWith('已停止接入'))notices.clear('reader');
+   clearTimeout(a.timer);
+   for(const t of a.stream.getTracks())t.stop();
+   video.srcObject=null;
+   for(const canvas of [preview,still,region])canvas.width=canvas.height=1;
+   anchor=box=null;
+   if(a.running&&releaseHost&&!disposed&&relay()){
+     closingReader=request('stopReader').catch(e=>notify(e.message)).finally(()=>{closingReader=null;update()})
+   }
+   cancelAuto('已停止接入');
+   const keep=r.groups.filter(g=>!g.fromPanel||g===r.waiting||g===r.pending);
+   if(keep.length!==r.groups.length){r.groups=keep;r.tell('READER_CLEAR')}
+   wipeRows();
+   $('cropBox').hidden=$('readerBox').hidden=true;
+   // Keep only the preferred mode. The session's permission ended with the capture.
+   note(message,!message.startsWith('已停止'));update();tools?.onActive()
+ }
+ async function scan(a){
+   try{
+     if(video.videoWidth!==still.width||video.videoHeight!==still.height){
+       if(!a.whole){adjust();return}
+       still.width=video.videoWidth;still.height=video.videoHeight;
+       box={x:0,y:0,w:still.width,h:still.height};sizeRegion()
+     }
+     const {x,y,w,h}=box;
+     region.getContext('2d').drawImage(video,x,y,w,h,0,0,region.width,region.height);
+     const png=await blob(region,'image/png');
+     const fingerprint=new Uint8Array(await crypto.subtle.digest('SHA-256',await png.arrayBuffer())).join(',');
+     if(a!==source||a.cropping)return;
+     const changed=fingerprint!==a.fingerprint;
+     if(changed){
+       a.reading=request('read',png);
+       const answer=await a.reading;
+       if(a!==source||a.cropping)return;
+       a.fingerprint=fingerprint;
+       accept(a,answer)
+     }
+     if(source===a&&!a.cropping){
+       draw(a,changed);
+       a.timer=setTimeout(()=>scan(a),950)
+     }
+   }catch(e){if(a===source){notices.warn('reader','弹幕识别已中断，请检查选区并重新接入。');stopReader(e.message)}}
+ }
+ function sizeRegion(){
+   const scale=Math.min(1,1250/box.w,1600/box.h);
+   watch.width=region.width=Math.round(box.w*scale);watch.height=region.height=Math.round(box.h*scale)
+ }
+ function displayBox(){
+   pen.drawImage(still,0,0);
+   if(box){
+     const {x,y,w,h}=box;
+     pen.fillStyle='rgba(7,17,27,.72)';pen.fillRect(0,0,preview.width,preview.height);
+     pen.drawImage(still,x,y,w,h,x,y,w,h);
+     pen.strokeStyle='#7df9cb';pen.lineWidth=Math.max(2,preview.width/280);
+     pen.strokeRect(x,y,w,h)
+   }
+   put('cropHint',box&&(box.w<60||box.h<22)?'太小了，请框住完整一行。':'保留昵称、冒号和留言，避开输入框和底部状态栏。')
+ }
+ function adjust(){
+   const a=source;
+   if(!a||a.starting)return;
+   a.cropping=true;clearTimeout(a.timer);box=anchor=null;
+   if(a.running)cancelAuto('正在重新框选');
+   preview.width=still.width=video.videoWidth;
+   preview.height=still.height=video.videoHeight;
+   still.getContext('2d').drawImage(video,0,0);
+   $('readerBox').hidden=true;$('cropBox').hidden=false;
+   displayBox();note('这是选窗口时的画面。拖出互动消息区即可开始识别。');update();
+   $('cropBox').scrollIntoView({block:'nearest'})
+ }
+ async function begin(whole=false){
+   const a=source;
+   if(!a||a.starting||!whole&&(!box||box.w<60||box.h<22))return;
+   a.starting=true;
+   if(whole)box={x:0,y:0,w:still.width,h:still.height};
+   sizeRegion();a.whole=whole;a.fingerprint='';
+   $('cropBox').hidden=true;$('readerBox').hidden=false;
+   pen.clearRect(0,0,preview.width,preview.height);
+   still.getContext('2d').clearRect(0,0,still.width,still.height);
+   note('正在检查当前留言…');
+   try{
+     if(a.running){
+       await a.reading;
+       if(source!==a)return;
+       await request('reframe');
+       a.rows=[];a.turn=null;a.hadRows=false;
+       $('readList').replaceChildren();put('lastRead','')
+     }else{
+       a.running=true;
+       await request('startReader',a.settings)
+     }
+     if(source!==a)return;
+     a.cropping=false;a.starting=false;
+     if(a.play&&a.story===r.story&&canPlay())await resume();
+     if(source!==a)return;
+     a.play=false;
+     update();scan(a);
+     $('liveDesk').scrollIntoView({block:'nearest'})
+   }catch(e){if(source===a){notices.warn('reader','无法启动弹幕识别，请检查选区和本机识别组件。');stopReader(e.message)}}
+ }
+ function pointer(e){
+   const area=preview.getBoundingClientRect();
+   const px=(p,size,total)=>Math.max(0,Math.min(total,Math.round(p*total/size)));
+   return {x:px(e.clientX-area.left,area.width,preview.width),y:px(e.clientY-area.top,area.height,preview.height)}
+ }
+ preview.onpointerdown=e=>{
+   if(!source?.cropping||source.starting||e.button!==0||!e.isPrimary)return;
+   preview.setPointerCapture(e.pointerId);
+   anchor=pointer(e);box=null;displayBox()
+ };
+ preview.onpointermove=e=>{
+   if(!anchor||!e.isPrimary)return;
+   const {x,y}=pointer(e);
+   box={x:Math.min(x,anchor.x),y:Math.min(y,anchor.y),w:Math.abs(x-anchor.x),h:Math.abs(y-anchor.y)};
+   displayBox()
+ };
+ preview.onpointerup=e=>{if(anchor){preview.onpointermove(e);anchor=null;begin()}};
+ preview.onpointercancel=()=>{box=anchor=null;if(source?.cropping)displayBox()};
+ bind('readPanel',()=>begin(true));
+ bind('adjustCrop',adjust);
+ bind('zoomPanel',()=>{
+   const expanded=$('zoomPanel').closest('.readGrid').classList.toggle('expanded');
+   $('zoomPanel').setAttribute('aria-expanded',String(expanded))
+ });
+ bind('choosePanel',async()=>{
+   if(choosing||source||blocked(r)||$('choosePanel').disabled)return;
+   if(!navigator.mediaDevices?.getDisplayMedia){note('请使用新版 Edge 或 Chrome 打开主控。',true);return}
+   const smart=mode.value==='smart',play=canPlay(),story=r.story;
+   const settings=smart?{mode:mode.value,revision:offer().revision,confirmed:true,limit:+limit.value}:{mode:mode.value};
+   choosing=true;hint='';update();const selectedOrigin=tools?.origin();note('在系统窗口列表中选'+panelLabel()+'。');
+   let active;
+   try{
+     const stream=await navigator.mediaDevices.getDisplayMedia({
+       video:{displaySurface:'window',frameRate:3},audio:false,monitorTypeSurfaces:'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
+     const track=stream.getVideoTracks()[0];
+     if(!track||track.getSettings().displaySurface!=='window'||blocked(r)||disposed||!relay()){
+       for(const t of stream.getTracks())t.stop();
+       throw Error('已停止共享。请在「窗口」中只选互动面板，不能选整个屏幕或浏览器标签页。')
+     }
+     active=source={stream,origin:selectedOrigin,running:false,mode:settings.mode,settings,remaining:settings.limit||0,rows:[],total:0,spoken:0,play,story};
+     put('readerStatus','正在准备互动窗口预览。若持续无画面，请恢复该窗口后重选。');update();
+     track.onended=()=>{if(source===active){
+       notices.warn('reader','消息窗口共享已结束，弹幕识别已停止。请重新接入。');
+       stopReader('窗口共享已结束，已停止识别。')
+     }};
+     video.srcObject=stream;await video.play();
+     if(active!==source)return;
+     if(!video.videoWidth||!video.videoHeight)throw Error('窗口没有可用画面，请恢复互动窗口后重新选择。');
+     still.width=video.videoWidth;still.height=video.videoHeight;
+     if(still.width/still.height<=1.16)await begin(true);else adjust()
+   }catch(e){
+     const msg=e.name==='NotAllowedError'||e.name==='AbortError'?'没有共享互动窗口。需要时重新选择。':e.name==='NotReadableError'?'窗口没有可用画面，请恢复互动窗口后再试。':e.message;
+     if(active&&source===active)stopReader(msg);else if(!active)note(msg,true)
+   }finally{choosing=false;update();tools?.onActive()}
+ });
+ bind('endReader',()=>stopReader());
+ bind('goServices',()=>{
+   const card=$('serviceCard').hidden?$('wizard'):$('serviceCard');
+   card.scrollIntoView({block:'start'});
+   card.querySelector('button:not([disabled])')?.focus({preventScroll:true})
+ });
+ bind('dismissReply',()=>cancelAuto('已跳过这句'));
+ bind('suspendReplies',()=>{
+   if(!source)return;
+   source.suspended=!source.suspended;
+   if(source.suspended)cancelAuto('已暂停自动回应');
+   update()
+ });
+ function event(e){
+   if(e.type==='ASSIST_FAILED'||e.type==='SERVICE_FAILED')notices.warn('assist','回复或配音服务失败，请检查服务配置、网络和可用额度。');
+   if(e.type==='WELCOME_FAILED')notices.warn('welcome','欢迎语准备失败，已暂停定时欢迎。请检查本机声音。');
+   if(e.type==='WELCOME_ARM')notices.clear('welcome');
+   if(e.type==='AUDIO_ERROR')notices.warn('sound','节目声音中断，请检查录音和播放设备。');
+   if(e.type==='STORY_START')notices.clear('sound');
+   if(['REPLY_START','ASSIST_REVIEW','MODEL_SWITCH','SERVICE_OK'].includes(e.type))notices.clear('assist');
+   welcome.event(e);
+   if(['HARD_STOP','HUMAN_TAKEOVER','AUDIO_ERROR','PROGRAM_END'].includes(e.type)){
+     stopReader('节目已结束或接管，窗口共享已停止。');
+     stopWindow('节目画面已关闭。')
+   }
+   if(source?.mode==='smart'&&e.type==='MODEL_SWITCH'){
+     source.off='设置已变化，已停止在线回应。请重新接入。';cancelAuto('回复服务已变化')
+   }
+   if(source&&(e.type==='PAUSE'||e.type==='MUTE'&&r.muted))cancelAuto('已暂停或静音');
+   const row=source?.turn;
+   if(row&&!row.finished){
+     if(e.type==='REPLY_START'&&r.reply===row.group){row.playing=true;row.line=r.reply.line}
+     else if(e.type==='REPLY_FINISH'&&row.playing){
+       source.spoken++;row.reason='已回应';row.finished=row.spoken=true;row.time=stamp()
+     }else if(![r.waiting,r.pending,r.reply].includes(row.group)&&['CANCEL_REPLY','SKIP_REPLY','REPLY_EXPIRED','REPLY_UNAVAILABLE','CLEAR_UNPLAYED','ACTOR_SWITCH','PAUSE','CUE','NOT_READY'].includes(e.type)){
+       row.reason=e.type==='REPLY_EXPIRED'?'已过期':'已取消';row.finished=true;row.state=''
+     }
+   }
+   update()
+ }
+ function dispose(){disposed=true;stopReader(undefined,false);stopWindow(undefined,false);welcome.dispose()}
+ update();return {event,update,dispose,reviewMessage,get pendingHuman(){return notices.paused},connect(next){tools=next;update()},capture:()=>source?.origin,
+   sourceChanged(){hint='';update()},speech:(line,signal)=>request('welcome',{line},signal),addWelcome:values=>welcome.append(values)}
+}

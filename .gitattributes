@@ -1,0 +1,5 @@
+# Keep exact release file bytes across Windows and Unix working trees.
+* -text
+*.png binary
+*.pdf binary
+*.ndrole binary

@@ -1,0 +1,26 @@
+{
+  "kind": "character",
+  "version": 1,
+  "id": "qiyue-01",
+  "name": "栖月",
+  "author": "夜读电台示例",
+  "license": "本示例角色配置可以修改和使用，不包含原画、音色或录像的授权。",
+  "hair": "#393050",
+  "iris": "#AD7A58",
+  "coat": "#566398",
+  "accent": "#FFD688",
+  "cut": "long",
+  "persona": "说话舒缓，喜欢用一句温柔的晚安陪伴听众。",
+  "voice": "fixture-a",
+  "speed": 0.95,
+  "scene": "moon",
+  "actions": [
+    "idle",
+    "listen",
+    "page",
+    "nod",
+    "smile",
+    "speak",
+    "close"
+  ]
+}

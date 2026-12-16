@@ -1,0 +1,29 @@
+{
+  "name": "night-desk-radio",
+  "version": "0.4.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs --open",
+    "test": "node --test tests/*.test.mjs",
+    "check:browser": "node tests/portable.mjs --local-isolated",
+    "check:portable": "node tests/portable.mjs --windows",
+    "check:operator": "node tests/operator.mjs",
+    "check:workbench": "node tests/workbench.mjs",
+    "check:studio": "node tests/studio.mjs",
+    "check:layers": "node tests/layers.mjs",
+    "check:mouth": "node tests/mouth.mjs",
+    "check:channels": "node tests/channel.mjs",
+    "check:rooms": "node tests/rooms.mjs",
+    "check:setup": "node tests/wizard.mjs",
+    "check:settings": "node tests/persistence.mjs",
+    "check:recorded": "node tests/recorded.mjs",
+    "check:welcome": "node tests/welcome.mjs --full-minute",
+    "check:smart": "node tests/listener.mjs --smart",
+    "check:listener": "node tests/listener.mjs",
+    "check:douyin": "node tests/douyin.mjs"
+  }
+}

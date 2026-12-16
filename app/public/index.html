@@ -1,0 +1,526 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NightDesk · 夜读电台</title><link rel="stylesheet" href="/radio.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/onboard.css"><link rel="stylesheet" href="/workbench.css"></head>
+<body class="console">
+<div id="deskHead">
+<header id="topBar">
+  <button class="brand" data-go="home" aria-label="回到夜读电台工作台"><svg width="27" height="27" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14ZM15 5v4m3-6v8m3-6v4"/></svg><strong>夜读电台</strong><span>NightDesk <em>0.4.1</em></span></button>
+  <div class="jump">
+    <button data-go="rooms" id="openRooms"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>房间管理</button>
+    <button id="showMixer" data-go="audio"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h10m4 0h4M3 18h5m4 0h9M6 4h4v4H6zM13 10h4v4h-4zM8 16h4v4H8z"/></svg>混音</button>
+    <button data-go="output">输出与录制</button>
+    <button id="deskExtras">更多工具</button>
+  </div>
+  <div class="signals" aria-label="现场状态"><span id="linkstate" class="status">主控准备中</span><span id="micBadge">麦克风关</span><span id="costBadge">核对费用中</span></div>
+  <div class="row headerOps">
+    <button id="quickLocal" class="main" disabled>准备免费示例</button>
+<button id="play" class="main" hidden disabled>开始排练</button>
+    <button id="stop" class="danger"><i aria-hidden="true"></i>急停 <kbd>Esc</kbd></button>
+  </div>
+</header>
+<section id="humanNotice" hidden aria-labelledby="humanHeading">
+  <div class="attentionCopy">
+    <strong id="humanHeading" role="alert">这条留言需要你亲自看</strong>
+    <div id="humanLines"></div>
+    <p id="humanHint">自动回应已暂停。这条留言只在本机显示，不发给模型，也不会念出来。</p>
+  </div>
+  <div class="humanActions">
+    <button id="humanTake" class="main" title="停止接入与节目播放，交给本人处理">立即接管</button>
+    <button id="resumeReplies">已处理，恢复自动回应</button>
+  </div>
+</section>
+<section id="attentionStrip" hidden aria-label="需要检查">
+  <div id="attentionList" role="alert"></div>
+  <button id="ackAlerts" class="thin">知道了</button>
+</section>
+</div>
+<div id="notice" role="alert" hidden></div>
+<main class="desk">
+<section class="panel" id="mediaDesk" data-page="home" aria-label="素材库">
+  <div class="panelTitle"><h2><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H10l1.7 2H20a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 11h18"/></svg>素材库 <span class="qty" id="assetCount">0</span></h2>
+    <div class="row"><button data-go="library" id="pickStory">选自己的故事</button>
+    <button id="selectAssets" class="addItem">＋ 导入素材</button></div>
+  </div>
+  <input type="file" id="assetFiles" multiple hidden accept=".mp4,.m4v,.webm,.mov,.ndrole,.jpg,.jpeg,.png,.mp3,.wav,.ogg,.flac,.m4a,.aac,.json">
+  <button id="assetDrop"><svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></svg><span>拖入故事视频、图片或录音，<b>也可点此选择</b><small>MP4 / MOV / WebM / JPG / PNG / MP3 / WAV · <span id="storageState">本机保存</span></small></span></button>
+  <div class="filters">
+    <div class="seg" id="assetFilter" role="group" aria-label="按素材类型筛选">
+      <button data-kind="all" aria-pressed="true">全部</button><button data-kind="story">故事</button><button data-kind="video">视频</button><button data-kind="image">图片</button><button data-kind="sound">音频</button>
+    </div>
+    <input id="assetSearch" type="search" placeholder="搜索素材或标签" aria-label="搜索素材或标签">
+  </div>
+  <div class="assetTable">
+    <div class="assetRow headings"><span>素材名称</span><span>标签</span><span>状态</span><span>操作</span></div>
+    <div id="assetRows"></div>
+  </div>
+  <div class="shelfFoot"><span id="shelfInfo"></span><button id="stopListen" hidden>停止试听</button><button class="thin" data-go="library">管理录音 →</button></div>
+</section>
+<aside class="preview panel" aria-label="节目画面">
+  <section class="windowStrip" id="programWindow">
+    <div class="panelTitle">      <h2><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1.8" y="3" width="16.4" height="11.5" rx="2"/><path d="M10 14v3M6 17h8"/></svg>节目画面</h2><div class="row"><span id="windowLamp" class="status">未打开</span><button data-go="channels" id="openChannelSetup" class="thin">采集指南 →</button></div></div>
+    <div class="matArea">  <div class="screenMat"><canvas id="previewWash" width="32" height="18" aria-hidden="true"></canvas><div id="preview" class="portrait"></div></div>
+  <div id="previewProblem" role="status" class="mediaNote"></div></div>
+        <div class="windowCommands">
+      <select id="liveShape" aria-label="独立窗口分辨率">
+        <optgroup label="横屏 16:9">
+          <option value="landscape">横屏 · 自适应</option><option value="landscape-540">960 × 540</option><option value="landscape-720">1280 × 720</option><option value="landscape-1080">1920 × 1080</option>
+        </optgroup>
+        <optgroup label="竖屏 9:16">
+          <option value="portrait">竖屏 · 自适应</option><option value="portrait-540">540 × 960</option><option value="portrait-720">720 × 1280</option><option value="portrait-1080">1080 × 1920</option>
+        </optgroup>
+      </select>
+      <button id="windowStart" class="nativeStart" disabled>打开独立窗口</button><button id="windowEnd" hidden>关闭独立窗口</button>
+    </div>
+    <div class="programNotes">
+      <div class="markControl"><span id="markHint">开播前请核对 AI 标识</span><button id="toggleMark" class="thin" aria-pressed="false" title="只切换节目中的 AI 标识，不改变字幕设置">开启 AI 标识</button></div>
+      <p class="note" id="windowStatus" role="status">无边框 · 采集「NightDesk 节目画面」。</p>
+    </div>
+  </section>
+</aside>
+<section class="castStrip panel" id="characterDesk">
+  <div class="panelTitle"><h2><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4a4 4 0 0 1 0 7m2 3a4 4 0 0 1 3 4v2"/></svg>数字人形象 <span class="qty" id="castCount">0</span></h2>
+    <div class="row"><button data-go="casts" class="thin" id="openActors">管理</button><button id="newVideoRole" class="addItem" title="静音循环的角色视频。带原声的故事视频请放到素材库">＋ 角色动作</button></div>
+  </div>
+  <div id="roleCards" aria-label="点击切换角色"></div>
+  <div class="characterInfo">
+    <div class="spread"><strong id="characterTitle"></strong><button id="previewActor" class="thin">预览动作</button></div>
+    <div class="spread profileLine"><p id="profileText"></p><button class="thin" id="editProfile">编辑人设</button></div>
+    <div class="choices"><label>角色<select id="host"></select></label><label>布景<select id="scene"></select></label><label>播出方式<select id="mode"><option value="listen">陪听 · 听旁白</option><option value="host">主讲 · 跟随声音</option></select></label></div>
+    <div class="spread voiceLine"><span id="actorVoice"></span><button class="thin" id="changeVoice">回复与配音 →</button></div>
+      <div class="spread"><p id="swapnote" class="note" role="status"></p><button id="demoMovie" class="thin" hidden>试用栖月 · 4 个动作</button></div>
+  </div>
+</section>
+<section class="master panel">
+  <div class="playingTitle">
+    <div class="panelTitle"><h2><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 11h12M3 16h7m5-2 6 3-6 3Z"/></svg>播放队列 <span class="qty" id="queueCount">0</span></h2><span class="eyebrow" id="phase">正在读取素材</span></div>
+    <h1 id="title">准备排练</h1>
+<div id="timeline"><div class="spread"><span id="now">—</span><strong id="next">—</strong></div>
+<progress id="progress" value="0" max="1" aria-label="故事进度"></progress></div>
+    <div id="firstLine" class="note">准备本机示例或导入原声。</div>
+    <span id="counter"></span>
+  </div>
+  <div class="queueArea">
+    <div class="spread"><div class="row"><strong id="nextStory">下一篇</strong><span id="pendingSlot"></span></div><div class="row"><button id="sortByWeight" class="thin">按权重排序</button><button data-go="show" class="thin">编辑节目单 →</button></div></div>
+    <div id="queueRail" aria-label="播放顺序"></div>
+  </div>
+  <div class="transport">
+    <button class="danger" id="liveDisconnect" hidden>断开编码器节目源</button>
+    <button id="skip" hidden disabled>跳过回复</button>
+<button id="take" hidden>真人接管</button>
+    <button id="queueNext" title="切到下一篇">下一篇</button>
+  </div>
+  <div class="playNotes"><p id="operatorLine" class="note" hidden></p><div id="callout" class="note" role="status">主控未就绪</div>
+<div id="demoBox"><span class="note" id="trialState" role="status"></span></div></div>
+</section>
+<section class="brief panel" id="liveDesk" aria-labelledby="liveHeading">
+  <div class="panelTitle"><h2 id="liveHeading"><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-5l-5 3ZM7 10h10M7 14h6"/></svg>实时弹幕</h2><div class="row"><span id="readBadge" class="status">未接入</span><button class="thin" data-go="rooms">管理来源</button></div></div>
+  <div class="sourceRow"><label>来源房间<select id="chatRoom" aria-label="正在接入的房间"></select></label><span id="roomReach"></span></div>
+  <div class="joinRow" id="joinRow">
+  <button id="choosePanel" class="main" disabled>接入弹幕并自动回应</button>
+  <select id="listenMode" aria-label="弹幕回应方式">
+    <option value="local" selected>本机自动 · 免费</option>
+    <option value="smart">在线 AI · 可能计费</option>
+    <option value="review">仅看留言</option>
+  </select>
+</div>
+<div id="onlineTerms" hidden>
+  <label>本次在线上限 <select id="replyLimit" aria-label="本次在线互动上限"></select></label>
+  <p id="onlineHint" class="note"></p>
+</div>
+<div class="spread liveActions" id="liveActions" hidden>
+  <span id="liveMode"></span>
+  <div class="row wrap"><button id="suspendReplies" class="chip">暂停回应</button><button id="endReader" class="chip">停止接入</button></div>
+</div>
+<p class="note" id="readerStatus" role="status">在系统窗口列表里选这个房间的聊天窗口。只在本机看画面，不录音。</p>
+<div id="cropBox" hidden>
+  <div class="spread"><strong>框住聊天列表，松手就开始</strong><button id="readPanel" class="thin">整窗都是聊天区</button></div>
+  <p class="note" id="cropHint">保留昵称、冒号和留言，避开输入框和状态栏。</p>
+  <canvas id="panelPreview" aria-label="框选聊天列表" aria-describedby="cropHint"></canvas>
+</div>
+<div id="readerBox" hidden>
+    <div class="readGrid">
+    <div class="watch">
+      <div class="spread watchHead"><strong>实时选区</strong><button id="adjustCrop" class="thin">调整范围</button></div>
+      <button id="zoomPanel" title="点击放大或缩小选区" aria-label="放大或缩小实时选区" aria-expanded="false"><canvas id="watchFrame" width="1" height="1"></canvas></button>
+      <p id="watchTime" class="note"></p>
+      <p id="watchCount" class="note"></p>
+    </div>
+    <div class="heard">
+      <div class="spread watchHead"><strong>识别结果</strong><span id="liveTotals"></span></div>
+      <ol id="readList" aria-label="当前画面和最近一分钟的留言，最新在前"></ol>
+      <p id="lastRead" class="note" role="status"></p>
+    </div>
+  </div>
+  <div class="spread liveBottom"><span class="note">仅主控可见 · 新留言 60 秒内可回复</span><button data-go="review" class="thin" id="liveReview">手动处理 →</button></div>
+</div>
+<details class="liveHelp"><summary>没读到留言或没听见回应？</summary>
+<ol class="note"><li>让所选平台的聊天窗口保持可见，确认来源房间与窗口一致。选独立的竖向聊天窗口会自动开始。若选了横向主窗，框住含昵称和冒号的留言区，松手即可。绿色横框标记识别为留言的行，文字可能有误。</li>
+<li>接入后再发一句新的「你是机器人吗」。刚接入时已有的留言只显示，不补读。播放中每批最多选一句，等可互动的段末再开口，至少间隔一分钟。暂停、静音时不自动回应。</li>
+<li>默认由本机规则识别常见意图，用 Windows 慧慧说话，不调用在线服务。复杂内容可在接入前选「在线 AI」。只使用你分享的窗口，不登录平台账号，不会替你开播。</li>
+</ol>
+</details>
+  <div id="inbox" aria-live="polite"></div>
+  <form id="comment"><input id="message" maxlength="120" placeholder="输入一条留言，在本机测试" autocomplete="off" aria-label="试播评论" required><button>录入</button></form>
+  <div class="spread messageTools"><div class="row"><button id="sample" class="chip">模拟小满</button><button id="rainmsg" class="chip">想听雨声</button><button id="unsafe" class="chip">测试拦截</button></div><button class="thin" data-go="review">全部留言 →</button></div>
+</section>
+<section class="panel" id="answerDesk" aria-label="互动中控">
+  <div class="panelTitle"><h2><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>AI 互动中控</h2><button id="goServices" class="thin">回复与配音 →</button></div>
+  <div id="engineTags"><span id="engineMode"></span><span id="engineVoice"></span></div>
+  <div id="flow" aria-label="当前处理进度"><span>收到留言</span><span>判断意图</span><span>准备回复</span><span>停顿播出</span></div>
+  <div id="routeDetail" role="status"></div>
+    <div class="responseNow" id="responseNow" hidden>
+    <div class="responseTitle"><strong id="replyState" role="status">等待新留言</strong><button id="dismissReply" class="chip" hidden>跳过这句</button></div>
+    <p id="answerLine"></p><p id="replyWhy" class="note"></p>
+  </div>
+  <div id="quietReply"><strong>等待一条适合回应的留言</strong><p>先讲完当前段落，再用一句话回应。原声故事会从下一段继续。</p></div>
+  <div id="suggestion" class="suggestion"></div>
+  <div id="reviseBox" hidden><label>修改这句回复 · 更新后要再次确认才会配音<input id="reviseLine" maxlength="48" autocomplete="off" spellcheck="false"></label><button class="thin" id="saveRevision">更新待审稿</button></div>
+  <div id="quickPhrases" class="row wrap"></div>
+  <div class="spread engineFoot"><span id="count">仅本机</span><button id="addRecording" class="thin">＋ 预录短句</button></div>
+</section>
+<section class="panel" id="scriptDesk" aria-label="话术与触发规则">
+  <div class="panelTitle"><h2><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h10l4 4v14H4V3h2Zm8 0v6h6M8 12h8m-8 4h6"/></svg>话术与规则</h2><button id="importLines" class="thin">导入 TXT / CSV</button><input type="file" id="scriptFile" accept=".txt,.csv" hidden></div>
+  <section id="welcomeDesk" class="welcomeStrip" aria-label="定时欢迎">
+  <div class="spread">
+    <label class="toggleLabel"><input type="checkbox" role="switch" id="welcomeEnabled">定时欢迎</label>
+    <div class="row wrap"><label class="note" for="welcomeEvery">间隔</label><select id="welcomeEvery" aria-label="欢迎语播放间隔"><option value="1">1 分钟</option><option value="3">3 分钟</option><option value="5">5 分钟</option><option value="10" selected>10 分钟</option><option value="15">15 分钟</option><option value="20">20 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select><button class="chip" id="welcomeNow">下个停顿试播</button></div>
+  </div>
+  <p class="note" id="welcomeStatus" role="status"></p>
+  <div class="row wrap" id="needsGreeting" hidden><button id="pickGreeting">选择或添加录音</button><button id="useWritten" class="thin">改用本机读文字</button></div>
+  <details id="welcomeEditor"><summary id="welcomeTitle">编辑欢迎语</summary>
+    <div class="row wrap"><label for="welcomeSource">欢迎语声音</label><select id="welcomeSource"><option value="local">本机读文字 · 免费</option><option value="recorded">用我的录音</option></select></div>
+    <div id="welcomeTextBox">
+    <label class="note" for="welcomeLines">每行一句，按顺序轮播。可填 1 到 10 句，每句 2 到 32 个字，用中文标点。</label>
+    <textarea id="welcomeLines" rows="5" maxlength="420" spellcheck="false"></textarea>
+    </div>
+    <fieldset id="welcomeAudioBox" hidden>
+      <legend id="welcomeActor">选择当前角色的短句</legend>
+      <div id="welcomeChoices"></div>
+      <p class="note">按勾选顺序播放。取消勾选不会删除录音，原文件保留在本机短句库。</p>
+      <form id="welcomeUpload">
+        <label>这句的字幕<input id="welcomeCaption" required maxlength="52" placeholder="填入录音里实际说的话"></label>
+        <label>单句录音 · 最长 10 秒<span class="welcomePick"><span id="welcomeFileName">选择本机录音</span><input id="welcomeFile" type="file" accept="audio/*" required></span></label>
+        <label class="check"><input type="checkbox" id="welcomeRights" required>我有权使用这段录音和音色</label>
+        <button id="saveWelcomeClip" type="submit">保存并加入轮播</button>
+      </form>
+    </fieldset>
+    <div class="spread"><span id="welcomeSaved" class="note" role="status"></span><button id="defaultLines" class="thin">用回默认 5 句</button></div>
+  </details>
+</section>
+  <div id="scriptNav" class="seg" role="group" aria-label="文案分类">
+    <button data-script="rules" aria-pressed="true">关键词</button><button data-script="answer">回应</button><button data-script="bridge">转场</button><button data-script="end">结束语</button>
+  </div>
+  <div id="ruleBook">
+    <div class="spread"><span class="note" id="ruleState"></span><button id="addRule" class="addItem">＋ 新增规则</button></div>
+    <div class="ruleGrid ruleHead"><span>启用</span><span>触发词</span><span>执行动作</span><span>优先</span><span>操作</span></div>
+    <div id="ruleList"></div>
+    <p class="note" id="ruleTip">新留言先匹配已开启的规则。数字越大越优先，每批最多选一条。</p>
+  </div>
+  <div id="lineBook" hidden>
+    <label class="check" id="autoCueBox"><input id="autoCue" type="checkbox">篇末自动播放</label>
+    <div class="spread"><span id="lineTip" class="note"></span><span class="qty" id="lineCount"></span></div>
+    <textarea id="scriptLines" rows="4" placeholder="每行一句，使用中文标点" aria-label="当前分类的话术" maxlength="2100"></textarea>
+    <div class="spread"><span class="note" id="lineSaved" role="status"></span><div class="row"><button id="tryLine">试听</button><button id="sendLineToAir">下个停顿播放</button></div></div>
+  </div>
+  <p class="note" role="status" id="scriptStatus"></p>
+</section>
+<div class="work">
+<section data-page="rooms" id="rooms" hidden>
+  <div class="spread"><h2>多账号编排</h2><button class="thin" data-go="home">返回主控</button></div>
+  <div class="routeTabs" role="group" aria-label="编排方式">
+    <button id="crossRoute" aria-pressed="true"><b>跨平台共播</b><small>一套节目，多个平台</small></button>
+    <button id="singleRoute" aria-pressed="false"><b>同平台多号</b><small>共用节目或分别编排</small></button>
+  </div>
+  <div id="roomOptions">
+    <label id="sameTarget" hidden>所在平台<select id="roomPlatform"></select></label>
+    <label>账号数量<select id="roomCount"><option value="2">2 个</option><option value="3">3 个</option><option value="4">4 个</option><option value="5">5 个</option></select></label>
+    <label id="shareField" hidden>节目分配<select id="roomShare"><option value="shared">共用一套</option><option value="split">分别编排</option></select></label>
+    <span id="roomSummary" class="note" role="status"></span>
+  </div>
+  <div id="commonProgram"></div>
+  <div id="accountRows"></div>
+  <div class="spread"><span class="note" id="roomSaveState" role="status"></span><button data-go="channels" class="thin">采集指南 →</button></div>
+  <p class="note" id="roomScope">一次只排练一套节目。各平台可用自己的直播工具采集独立窗口。这里不登录账号、不并发推流。</p>
+  <div id="roomLab">
+    <h3>留言分流 · 本机测试</h3>
+    <p class="note" id="roomExplain"></p>
+    <form id="roomTest">
+      <label>留言来自<select id="testSource"></select></label>
+      <label>测试留言<input id="testComment" maxlength="120" placeholder="例如，今晚有雨声吗" autocomplete="off" required></label>
+      <button class="main" type="submit">查看回复去向</button>
+    </form>
+    <div id="routeResult" role="status" hidden></div>
+  </div>
+</section>
+<div id="toolsBar"><details id="moreDesk"><summary>专业控制 · 节目单、录制与备份</summary>
+<nav id="nav" aria-label="栏目">
+<button data-tab="home" class="active">排练首页</button><button data-tab="show">节目单</button>
+<button data-tab="casts">角色与场景</button><button data-tab="library">故事库</button>
+<button data-tab="review">评论队列</button><button data-tab="audio">混音与试音</button><button data-tab="output">节目输出</button><button data-tab="save">备份与恢复</button><button data-tab="health">体检与日志</button><button data-tab="guide">一页上手</button><button data-tab="channels">接入直播</button></nav><div class="row wrap toolLinks"><a href="/remote" target="_blank" rel="noopener">窄屏遥控 ↗</a><span id="calls">正在核对接口</span></div></details>
+<button data-go="output" class="thin">节目输出与录制 →</button></div>
+<div class="brief" id="serviceCard">
+<div class="spread"><h2>回复与配音</h2><span id="saveState" class="note" role="status">正在读取设置</span></div>
+<p class="note" id="presetNote">只用于在线 AI 和手动回复。故事保留原声。</p>
+<details id="servicePresets" open><summary>切换服务组合</summary>
+<div class="shortcuts">
+<button id="quickPair" disabled><b>DeepSeek ＋ 百炼</b><small>DeepSeek 写，百炼读</small></button>
+<button id="quickBailian" disabled><b>百炼写和读</b><small>一把密钥，拟答和配音</small></button>
+<button id="quickAliVoice" disabled><b>百炼配音</b><small>选好声音就能试</small></button>
+<button id="quickBreeze" disabled><b>Breeze 配音</b><small>从你的音色中选</small></button>
+</div>
+</details>
+<div class="servicePair">
+<div><b id="textHeadline">文字回复</b><p id="textBrief"></p><button id="setupTextAPI" class="routeBtn" disabled>换写法</button> <button class="routeBtn" id="testTextAPI" hidden>试写一句</button></div>
+<div><b id="voiceHeadline">语音</b><p id="voiceBrief"></p><button id="setupVoiceAPI" class="routeBtn" disabled>换声音</button> <button class="routeBtn" id="testVoiceAPI" hidden>试听一句</button></div></div>
+<div class="spread" id="serviceActions"><div class="row wrap"><button id="quickSetup" class="thin" disabled>修改配置</button><button id="tryReply" class="thin">试着回一句</button></div><button id="offlineNow" hidden>停用并清除已存设置</button></div>
+<p id="cloudNote" class="note"></p>
+<p id="safeStatus" class="note" role="status"></p>
+<button id="monitorSample" class="routeBtn" hidden>再听一次 · 不再扣次数</button>
+<button id="stopSample" class="routeBtn" hidden>取消测试</button>
+</div>
+<div id="wizard" hidden aria-labelledby="setupTitle" role="region">
+<div class="spread"><h2 id="setupTitle" tabindex="-1">设置声音与中控</h2><button id="setupClose" class="thin">取消设置</button></div>
+<div id="chooseSetup" class="steps">
+<h3 id="routeTitle" tabindex="-1">选择回复方式</h3>
+<p class="note" id="modeNote"></p>
+<div id="pickers">
+<fieldset id="routeText"><legend>谁来写回复？</legend><div id="setupText" class="providerGrid"></div></fieldset>
+<fieldset id="routeVoice"><legend>谁来读回复？</legend><div id="setupVoice" class="providerGrid"></div></fieldset>
+</div>
+<p class="note" id="routeTip"></p>
+<button id="setupNext" class="main">下一步：填写设置</button>
+</div>
+<div id="detailSetup" class="steps" hidden>
+<h3 id="detailsTitle" tabindex="-1">2 / 3　核对服务信息</h3>
+<p class="note" id="dataNotice">直接在本页填写密钥。保存不联网，使用前会单独确认。</p>
+<section id="textAccount" class="routeFields" hidden>
+<div class="spread wrap"><h3 id="textBrand">中控</h3>
+<a id="textConsole" target="_blank" rel="noopener noreferrer">去服务商找密钥 ↗</a></div>
+<p class="note" id="textHint"></p>
+<label id="textSecretBox" class="secretField" hidden><span id="textSecretLabel">文字 API Key</span>
+<input id="textSecret" type="password" placeholder="在这里粘贴 API Key" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="260" data-lpignore="true" data-1p-ignore></label>
+<label class="check" id="sharedKeyBox" hidden><input type="checkbox" id="sharedKey" checked>写回复和配音共用这把密钥</label>
+<div class="pairSettings">
+<label id="textBaseField" hidden>中控 · 服务地址（Base URL）<input id="textBase" inputmode="url" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" maxlength="210"></label>
+<label id="textOther" hidden>输入模型 ID<input id="textOwn" placeholder="填模型名称，不是密钥" autocomplete="off" spellcheck="false" maxlength="119"></label>
+</div>
+<details class="fineTune" id="textFine">
+<summary>高级设置<span id="textBudget"></span></summary>
+<div class="pairSettings">
+<label id="textAccountID" hidden>北京专属地址或业务空间 ID（可选）<input id="textWorkspace" placeholder="默认北京地址，留空就行" autocomplete="off" spellcheck="false" maxlength="210"></label>
+<label id="textDrop">中控模型<select id="textModel"></select></label>
+<label>本次启动的文字请求上限<input id="limitText" type="number" value="5" min="1" max="20" inputmode="numeric"></label>
+</div>
+<div class="spread wrap"><small class="note" id="textCount"></small><a id="textDocs" rel="noopener noreferrer" target="_blank">看官方说明 ↗</a></div>
+</details>
+</section>
+<section id="voiceAccount" class="routeFields" hidden>
+<div class="spread wrap"><h3 id="voiceBrand">语音</h3>
+<a id="voiceConsole" target="_blank" rel="noopener noreferrer">去服务商找密钥 ↗</a></div>
+<p class="note" id="voiceHint"></p>
+<label id="voiceSecretBox" class="secretField" hidden><span id="voiceSecretLabel">配音 API Key</span>
+<input id="voiceSecret" type="password" placeholder="在这里粘贴 API Key" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="260" data-lpignore="true" data-1p-ignore></label>
+<div class="pairSettings">
+<label id="voiceBaseField" hidden>语音 · 服务地址（Base URL）<input id="voiceBase" inputmode="url" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" maxlength="210"></label>
+<label id="voiceOther" hidden>输入模型 ID<input id="voiceOwn" placeholder="填模型名称，不是密钥" autocomplete="off" spellcheck="false" maxlength="119"></label>
+<label id="chooseTimbre" hidden>朗读声音<select id="setupTimbre"></select></label>
+<label id="voiceRegionField" hidden>资源区域<select id="voiceRegion"></select></label>
+<label id="azureVoiceField" hidden>普通话音色<select id="azureVoice"></select></label>
+<label id="elevenVoiceField" hidden>授权声音 ID（Voice ID）<input id="elevenVoice" maxlength="20" autocomplete="off" placeholder="从 Voices 复制 20 位 ID" spellcheck="false"></label>
+<label id="voiceNameField" hidden>音色 ID<input id="voiceName" maxlength="48" autocomplete="off" placeholder="填该服务商提供的音色名" spellcheck="false"></label>
+</div>
+<div id="breezeBox" hidden>
+<div class="row wrap"><button id="readVoices">读取我的音色</button><span id="breezeInfo" class="note">只查列表，不占用配音次数。</span></div>
+<div class="listRow" id="breezeChoice" hidden>
+<label>选一个声音<select id="breezeList"></select></label>
+<div class="row wrap"><button id="olderVoices">上一页</button><button id="moreVoices">下一页</button></div></div>
+<details id="manualVoice"><summary>我有音色编号</summary>
+<label>直接粘贴音色编号<input id="breezeVoice" placeholder="voc_ 开头" autocomplete="off" spellcheck="false" maxlength="48"></label></details>
+</div>
+<details class="fineTune" id="voiceFine">
+<summary>高级设置<span id="voiceBudget"></span></summary>
+<div class="pairSettings">
+<label id="spaceSwitch" class="check" hidden><input type="checkbox" id="sharedSpace" checked>与文字回复共用北京地址</label>
+<label id="voiceAccountID" hidden>北京专属地址或业务空间 ID（可选）<input id="voiceWorkspace" placeholder="默认北京地址，留空就行" autocomplete="off" spellcheck="false" maxlength="210"></label>
+<label id="voiceDrop">语音模型<select id="voiceModel"></select></label>
+<label>本次启动的语音请求上限<input id="limitVoice" type="number" value="5" min="1" max="20" inputmode="numeric"></label>
+</div>
+<div class="spread wrap"><small class="note" id="voiceCount"></small><a id="voiceDocs" rel="noopener noreferrer" target="_blank">看官方说明 ↗</a></div>
+</details>
+</section>
+<label class="check" id="reuseBox" hidden><input type="checkbox" id="reuseKey" checked><span id="reuseLabel">使用已有密钥</span></label>
+<div id="memoryBox" hidden><label class="check"><input type="checkbox" id="rememberKeys" checked>保存到本机，下次自动恢复</label>
+<p class="note" id="memoryTip">用当前 Windows 账户加密保存，下次打开自动恢复。</p></div>
+<div id="fastNote" class="note" hidden></div>
+<div class="row wrap" id="detailButtons"><button id="detailsBack">换服务商</button><button id="detailsNext" class="main">检查选择</button><button id="fastListen" class="main" hidden>保存并试听一句</button></div>
+</div>
+<div id="reviewSetup" class="steps" hidden>
+<h3 id="confirmationTitle" tabindex="-1">确认选择</h3>
+<div id="setupSummary"></div>
+<div id="onlineInputs" class="steps" hidden>
+<label class="check" id="textPermit" hidden><input type="checkbox" id="textAllowed"><span id="textAuth"></span></label>
+<label class="check" id="voicePermit" hidden><input type="checkbox" id="voiceAllowed"><span id="voiceAuth"></span></label>
+<p class="note"><span id="keyReview">保存设置不会发出模型请求。</span></p>
+<label class="check"><input type="checkbox" id="setupConsent">我知道联网可能收费，测试和正式使用都要另行确认。</label></div>
+<div class="row wrap"><button id="setupBack">上一步</button><button id="setupSave" class="main">保存设置</button></div>
+</div>
+<div id="setupMessage" tabindex="-1" role="status"></div>
+</div>
+<section data-page="show" hidden><div class="spread"><h2>节目单与本地导演</h2><button data-go="home" class="thin">返回主控 ↑</button></div><div id="playlist"></div>
+<div class="spread"><h3>当前故事 · 分段与动作</h3><button data-go="library" class="thin">添加故事 →</button></div><div id="segments"></div>
+<p class="note">暂停后可以定位。角色切换不会替换原声故事。原声视频保留原片，插话时才切换角色。角色动作视频静音循环，嘴型沿用原片。</p></section>
+<section data-page="casts" hidden><div class="spread"><h2>角色包管理</h2><button data-go="home" class="thin">返回主控 ↑</button></div>
+<div id="videoEditor">
+  <div class="spread"><h3>视频角色</h3><span class="note">本机保存 · 画面静音</span></div>
+  <label class="fileButton" for="roleFiles">选择视频或视频角色包<input type="file" id="roleFiles" accept=".mp4,.webm,.mov,.m4v,.ndrole" multiple></label>
+  <p class="note">这里导入静音动作（MP4、M4V、MOV、WebM）或 .ndrole 角色包。原声故事视频请放到首页素材库。一条就能用，也可以一次选四条，分别用于待机、讲故事、回应、欢迎。</p>
+  <p id="movieMessage" class="note" role="status"></p>
+  <div id="roleDraft" hidden>
+    <div class="movieSetup">
+      <video muted loop playsinline id="draftFilm" aria-label="本机视频预览"></video>
+      <div class="steps">
+        <label>角色名<input id="roleTitle" maxlength="12" placeholder="给主播起个名字"></label>
+        <div id="movieSlots"></div>
+        <p id="draftMeta" class="note"></p>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="videoRights">我有权使用这些视频，保存到本机素材库</label>
+    <div class="row wrap"><button class="main" id="applyMovie" disabled>保存并使用</button><button id="cancelMovie">取消</button></div>
+  </div>
+</div>
+<div class="jsonImport">
+<label>插画角色或场景配置（.json）<input id="pack" type="file" accept=".json"></label><button id="importPack">校验并导入</button>
+<p class="note">这里只放轻量的插画或布景设置。视频请用上方「视频角色」。示例见软件里的「角色包示例」。</p>
+</div>
+<h3>角色预览与切换</h3><div class="row wrap"><select id="pickActor" aria-label="预览角色"></select><button id="audition">试听回复</button><button id="showAction">预览动作</button></div>
+<div class="pair"><div id="mini" class="portrait"></div><div><h3 id="actorTitle"></h3><p class="note" id="bio"></p><div id="miniProblem" role="status" class="mediaNote"></div>
+<label class="check"><input type="checkbox" id="keep" checked>保留当前场景</label><div class="row wrap"><button class="main" id="swapseq">使用这个角色</button><button id="swapend">篇末切换</button></div></div></div>
+<p class="note">待试播或暂停且没有待播回复时可立即切换。切换时撤销旧角色未播的回复。小璃璃默认静态，临时口型需自备两张已授权透明图，撤下即恢复原画。试听使用示例合成音，不代表她的最终音色。</p>
+<details id="mouthPanel"><summary>小璃璃 · 可选授权口型层</summary>
+<p class="note">原画默认保持静态。仅接受本人有权使用、已对齐的半开和张口两张透明 PNG，各 ≤96 KB。两层采用相同尺寸 24×16、48×32 或 96×64，覆盖原始 1672×941 图中左上角坐标 (184,148) 起的 24×16 小区域，四周留透明边。无底图仅供检查。不是动捕或音素口型。</p>
+<div class="choices"><label>半开<input type="file" id="lipHalf" accept="image/png"></label><label>张口<input type="file" id="lipOpen" accept="image/png"></label></div>
+<label class="check"><input id="lipRights" type="checkbox">我有权使用这两张图，并同意本次叠加到本机预览、独立节目及可能录制的画面中</label>
+<div class="row wrap"><button id="loadLips">校验并临时启用</button><button id="unloadLips" disabled>撤下口型层</button></div>
+<canvas id="lipPreview" width="192" height="64" aria-label="左右分别为半开和张口图层"></canvas><p id="lipStatus" class="note">未启用 · 原画保持静态</p>
+<p class="note">闭口显示原画；按人声音量选择三档。重新载入或关闭主控后须再次选择。临时图层不写入素材库，不进备份和云模型。</p></details>
+<h3>场景与素材管理</h3>
+<p class="note">视频角色导出为 .ndrole，包含原始视频和动作设置。插画角色导出为 JSON。两者都不含故事录音与密钥。</p><div class="row wrap"><select id="pickScene" aria-label="预览场景"></select><button id="useScene">使用此场景</button></div>
+<div class="row wrap"><button id="exportActor">导出角色包</button><button id="exportScene">导出场景包</button><button id="rmActor" class="thin">移除自建角色</button><button id="rmScene" class="thin">移除自建场景</button></div>
+</section>
+<section data-page="library" hidden><div class="spread"><h2>选自己的故事</h2><button data-go="home" class="thin">返回主控 ↑</button></div>
+<form id="importStory">
+<label>本机录音（可多选）或一条故事视频<input id="files" type="file" accept="audio/*,.mp4,.webm,.mov,.m4v" multiple required></label>
+<label class="check" hidden><input id="filmStory" type="checkbox">保留视频画面和原声，插话时切到角色</label>
+<label>故事标题（选填）<input id="storyTitle" maxlength="40" placeholder="留空自动用文件名"></label>
+<label class="check"><input id="autoPauses" type="checkbox" checked>在安静处自动分段，方便中途回一句</label>
+<p class="note" id="pauseHint">仅分析单个文件。找不到停顿就整篇播放，不改原录音。</p>
+<details id="storyAdvanced"><summary>手动分段、字幕和旧版编排</summary>
+<label>单文件停顿点 · 选填，按秒或分:秒递增<input id="marks" placeholder="12.5, 24, 1:05"></label>
+<label>字幕 · 选填，每行一段<textarea id="captions" rows="2" placeholder="留空不显示字幕，不做语音转写"></textarea></label>
+<label>或搭配故事包 JSON（使用包里的标题、字幕和停顿）<input type="file" id="storyPack" accept=".json"></label>
+</details>
+<label class="check"><input type="checkbox" id="rights" required>我有权使用选中的素材及声音</label>
+<div class="row wrap"><button class="main" id="importUse">保存并选用</button><button id="importNow">只存入库</button></div>
+</form>
+<p class="note">素材仅存本机，清理浏览器会删除副本。录音单次最多 96 MB，单文件最多 20 分钟。视频超出范围可手动分段，留空则整篇播放。故事包只含编排，请保留原件。</p>
+<h3>已保存的故事</h3><div id="stories"></div>
+<details id="phrasesPanel"><summary>预录短句 · 不调用模型</summary>
+<p class="note">录好「晚安」等短句，和当前角色绑定。用「下一停顿播放」可直接插播，不做文字或语音调用。短句须 0.12–10 秒、≤ 6 MB。</p>
+<form id="phraseForm"><label>实际说出的短句<input id="phraseText" maxlength="52" required></label>
+<label>短句音频<input id="phraseFile" type="file" accept="audio/*" required></label><label class="check"><input id="phraseRights" type="checkbox" required>我有权在本机使用这条录音及对应音色</label>
+<button id="phraseAdd">保存给当前主持人</button></form><div id="phrases"></div></details>
+</section>
+<section data-page="output" hidden>
+<div class="spread"><h2>独立窗口与本机录制</h2><span class="eyebrow">不推流</span></div>
+<div class="row wrap windowActions"><select id="outputShape" aria-label="独立窗口分辨率"></select>
+<button id="openProgram" class="main" disabled>打开独立窗口</button><button id="closeProgram" hidden>关闭独立窗口</button></div>
+<p id="outputWindowStatus" class="note" role="status"></p>
+<label class="row wrap">画面文字<select id="frameText"><option value="clean">纯画面（默认）</option><option value="mark">仅 AI 标识</option><option value="caption">仅字幕</option><option value="both">AI 标识和字幕</option></select></label>
+<p class="note">只显示你选的文字。没有字幕的录音会留空。请按实际内容在平台上声明 AI 使用情况。</p>
+<details id="webBackup"><summary>高级 · 备用网页音画（含浏览器边框）</summary>
+<p class="note">只用于需要网页单独发声的场合。直播伴侣采集请用上面的独立窗口。网页画面固定竖屏，启用后主控不再重复出声。</p>
+<div class="row wrap"><button id="openWebProgram">打开备用网页</button><button id="closeWebProgram">收回到主控</button></div></details>
+<h3>录制节目</h3><p class="note">录制为 9∶16 竖屏。试音、设置、候选和日志不进入录制。只有接管并开启麦克风后才会录入真人声音。</p>
+<p id="outState" class="note" role="status">准备中</p>
+<div class="row wrap"><button id="recShort">短录演练</button><button id="recDisk">直存到所选文件</button><button id="recStop" disabled>停止录制</button><a id="recSave" hidden>下载本次 WebM</a></div>
+<p class="note">仅录制你有权使用的素材。短录存于内存，最多约 8 分钟或 96 MB；关闭页面前要下载。长录请选直存并留出空间，结束后等保存完成。实时数字是画布绘制次数，不是编码丢帧率。</p>
+<h3>真人接管与麦克风</h3>
+<div class="row wrap"><button id="micOn">本人开启麦克风</button><button id="micOff">停用麦克风</button><span id="micState" class="note"></span></div>
+<p class="note">先点「真人接管」。开启后请戴耳机防回声；麦克风仅送节目声，不从主控扬声器回放。恢复原声、急停或关页都会停止麦克风。不给权限也可正常排练。</p>
+<details><summary>窗口采集注意事项</summary><ol class="note"><li>在直播工具里添加窗口源，选择「NightDesk 节目画面」。避免采集整个屏幕、主控或网页。</li><li>保留一份主控声音。请先短录回看画面和音量，核对字幕、AI 标识和账号权限。</li></ol></details>
+</section>
+<section data-page="save" hidden><h2>节目备份与恢复</h2>
+<p class="note" id="storageTip" role="status">素材保存在本机，请保留原件。</p>
+<div class="row wrap"><button id="savePlan">导出节目单</button><button id="saveAll">完整本机备份</button></div>
+<p class="note">视频角色请单独点「导出角色包」。节目单仅保存素材编号、编排、进度和调音，需要同一素材库。完整备份另带故事录音与原声视频、背景音乐、短句录音、图片角色、字幕和自建配置包，属于私人文件，请勿外传。标签、人设、规则、欢迎语和房间设置保存在本机，不随备份转移。备份不含锁定原画、示例音色、评论、模型设置、凭据或日志。</p>
+<label>从本机恢复（JSON）<input type="file" id="restoreFile" accept=".json"></label><button id="restoreGo">检查并恢复</button>
+<p class="note">恢复前暂停并清空未播回复。先检查全部素材，再成批添加。保留已有同编号素材。恢复后需手动播放和选择背景音乐。完整备份中的音视频与图片原件合计最多 45 MB，音频解码后最多 512 MB。超出时请保留原件、各篇编排和节目单。</p>
+<h3>小璃璃 · 银月 III 原画</h3><p id="portraitState" class="note"></p>
+<label>仅接受已确认的原始 PNG（本机精确校验）<input type="file" accept="image/png" id="artFile"></label>
+<button id="useArt">校验并用于本机</button>
+<p class="note">可选。只从本机浏览器载入原画正面展示，不重绘，不进入模型请求、节目备份或角色包。启用后请重新打开独立画面页。</p></section>
+<section data-page="guide" hidden><h2>一页上手</h2><ol class="note">
+<li>把录音拖到「素材库」，选原声故事，确认使用权并导入，再点「开始排练」。没有录音可以试试「准备免费示例」。一次导入多条时可选每条一篇或合成一篇多段。</li>
+<li>在「数字人形象」点角色卡片切换。图片是静态画面，视频按动作切换，默认保留故事原声。用「节目画面」选择横竖和分辨率，打开独立窗口。</li>
+<li>素材名可编辑标签和故事权重。点「按权重排序」只调整当前篇之后的故事。播放中点「下一篇」将立即跳转。</li>
+<li>点「房间管理」。跨平台共播时，各账号共用一套节目。同平台多号时，可给每个账号单独选故事和角色。先在「留言分流」输入一句话检查文字和口播的去向。仅限本机预演。</li>
+<li>在「实时弹幕」选来源房间，点「播放故事并接入弹幕」，选能看到「昵称：留言」的聊天窗口。开始后再发一句「你是机器人吗」。新留言、选评理由、回复和跳过按钮都在首页。已有留言不会自动回答。</li>
+<li>在「话术与规则」启用对应关键词，选择说一句、原声短句、轮播话术、换角或将故事排为下一篇。手动录入后可点「执行规则」试播。转场和结束语分别开启篇末自动播放。</li>
+<li>打开「定时欢迎」开关即可。可设置间隔、编辑多句文案。暂停时点「试听一句」在本机听，播放时点「下个停顿试播」会进入节目。</li>
+<li><b>导入视频。</b> 素材库选「原声故事」保留原片，停顿时切到角色回应。另有录音时选「角色动作」，角色视频静音循环，缺动作时可在「预览动作」查看替用片段。</li>
+<li><b>选主持人。</b> 初次使用默认由晚舟陪读。小璃璃需要匹配原画，在「备份与恢复」里校验。自备口型图层可在角色页临时启用。</li>
+<li><b>想听 AI 的声音。</b> 点「DeepSeek ＋ 百炼」在本页填两把密钥，或点「百炼配音」只换声音。点「百炼写和读」能同时配置拟答和配音。用 Breeze 可以读取自己的音色，或直接填音色编号。</li>
+<li><b>手动选评。</b> 点「试着回一句」，输入留言或用「模拟小满」。核对拟答、确认语音，准备好后在故事停顿处接话。在线可只发主题，也可以核对后发出选中的话。故事录音留在本机。</li>
+<li><b>控制成本与留档。</b> 勾选记住后，已选服务会随当前 Windows 账户自动恢复。在线试写、试听和手动回复逐次确认。在线自动回应按接入时同意的次数执行，可能计费。点「停用并清除已存设置」可切回本机。到「节目输出」录制，到「备份与恢复」保存副本。</li>
+<li><b>接入真实设备前。</b> 从「采集指南」选择抖音、B 站或微信视频号。三者都可以沿用独立无边框画面，声音由主控播放，或把临时节目源交给这台电脑的编码器。后台推流地址与推流码只在可信编码器中填写。此处不向平台推流。</li>
+<li><b>随时停止。</b> 真人接管不自动开麦。主控 Esc 急停，解除后仍需手动继续。先保存录像，再关页面和启动窗口。</li>
+</ol><p class="note">只用于有人工监督的本地试播。未接入平台账号、官方评论接口或公网推流，未对素材进行商业授权认定。</p></section>
+<section data-page="review" hidden><h2>评论队列</h2>
+<input type="checkbox" hidden disabled id="auto">
+<p class="note">这里供手动选评。同一来源的相同留言合并，手动回复可先核对短句，再确认配音。自动选评直接在首页「实时弹幕」开启。</p><div class="row wrap"><button id="addThree">模拟 3 条相似评论</button><button id="clear">清空未播评论</button></div>
+<label>互动节奏<select id="pace"><option value="manual">默认 · 自动回应至少间隔一分钟</option><option value="ordinary">普通夜话 · 五分钟最多一次</option><option value="quiet">安静故事 · 十五分钟最多一次</option><option value="candidates">深夜陪听 · 仅保留提词</option></select></label><p class="note" id="paceHint"></p>
+<div id="comments"></div><p class="note">可接收框选弹幕、手动或模拟评论，最多 8 组，60 秒失效。自动选评仅处理接入后的新弹幕。不转播原始弹幕。拦截仅为本地基础规则，不是正式审核。</p></section>
+<section data-page="audio" hidden><div class="spread"><h2>音频路由</h2><button id="mute">总静音</button></div><div id="levels"></div>
+<div class="row"><button id="rain">单独听环境音</button><button id="safety">试听合成声明</button></div>
+<p class="note">优先级：急停 → 真人接管 → 段末回复 → 原声。独立环境音不驱动嘴型；试听只在节目人声停止时可用。麦克风只可在真人接管后到「节目输出」手动开启。</p>
+
+<div class="spread"><h3>文字中控与语音合成</h3><button id="modelCheck" class="thin">本机检查配置</button></div>
+<div id="modelHealth"></div>
+<div class="row wrap"><button id="moreSetup">打开设置向导</button><button id="noCloud">停用并清除已存设置</button></div>
+<label>小璃璃 · 样例回复（只在本机样例模式使用）<select id="fixture"><option value="fixture-a">样例 A · 给猫起名</option><option value="fixture-b">样例 B · 喜欢小满</option><option value="none">不用试音</option></select></label>
+<button id="makeTrial" hidden>仅补齐 Windows 演练音频，不改互动设置</button>
+<p class="note">这里调音或做故障演练。设置向导可单独选择文字中控和语音，原声故事不重合成。</p>
+<label class="check"><input type="checkbox" id="failText">模拟文字中控不可用</label>
+<label class="check"><input type="checkbox" id="failVoice">模拟 TTS 不可用</label>
+<button disabled>视频号评论 · 未获官方权限</button><button disabled>公开推流 · 未接入</button></section>
+<section data-page="channels" hidden><div class="spread"><h2>采集指南</h2><button data-go="rooms" class="thin">多账号编排 →</button></div><div id="channelBody"></div></section>
+<section data-page="health" hidden><div class="spread"><h2>试播体检</h2><button id="refreshChecks">重新检查</button></div><div id="checks"></div>
+<h3>窄屏控制 · 本机内测</h3><div class="row wrap"><button id="pair">生成配对码</button><output id="code"></output><button id="revoke">撤销遥控</button></div>
+<p id="paired" class="note">仅当前电脑上的浏览器；未开启局域网，不是手机实机连接。</p>
+<details><summary>试播复盘与费用估算</summary>
+<p class="note">可选：按你自己的账单填写两路平均每次价格。按服务进程累计请求次数估算，失败请求也计入；留空表示未知，不代替实际账单。节目事件为本次页面累计。</p>
+<div class="choices"><label>文字 · 元/次<input id="textRate" inputmode="decimal" placeholder="可留空"></label><label>语音 · 元/次<input id="voiceRate" inputmode="decimal" placeholder="可留空"></label>
+<label>复听关注<select id="issue"><option>未标记</option><option>音量平衡</option><option>接话时机</option><option>口型动作</option><option>短句语气</option><option>字幕可读性</option><option>设备与卡顿</option></select></label></div>
+<button id="saveReport">导出试播复盘 JSON</button></details><h3>本轮事件</h3><p class="note">仅保留最近 120 条本机事件，不写观众原文，刷新后清空。</p><ol id="events"></ol>
+</section></div>
+</main>
+<dialog id="deskDialog" aria-labelledby="deskDialogTitle">
+  <div class="spread"><h2 id="deskDialogTitle"></h2><div class="row"><button id="sheetPanic" class="danger" hidden>急停 Esc</button><button id="dismissSheet" class="thin" aria-label="关闭">关闭 ×</button></div></div>
+  <form id="deskForm">
+    <div id="sheetContent"></div>
+    <p id="sheetError" role="alert" class="warn"></p>
+    <div class="row sheetButtons"><button type="button" id="sheetRemove" class="danger" hidden>移除</button><button type="button" id="sheetCancel">取消</button><button id="sheetApply" class="main" type="submit">保存</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div><script type="module" src="/app.mjs"></script><dialog id="chargeDialog" aria-labelledby="chargeTitle" aria-describedby="chargeNote">
+<div class="steps">
+<div class="spread"><h2 id="chargeTitle">本次可能收费</h2><button class="danger" id="chargeStop">急停 Esc</button></div>
+<p id="chargeNote"></p>
+<div id="commentPreview" hidden>
+<label>核对后再发送，最多 60 字<textarea id="reviewedLine" rows="2" maxlength="60" autocomplete="off" spellcheck="false" placeholder="只保留要问的内容，请去掉姓名和联系方式"></textarea></label>
+<p id="reviewHint" class="note" role="status"></p>
+<button id="sendLine" class="main">发这句话，请 AI 拟答</button>
+</div>
+<p id="chargeDetail" class="note"></p>
+<div class="row wrap"><button id="chargeNo" autofocus>不发送</button><button id="chargeYes" class="main">确认发送一次</button></div>
+</div></dialog></body></html>

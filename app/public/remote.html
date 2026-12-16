@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小璃璃 · 本机窄屏遥控</title><link rel="stylesheet" href="/radio.css"><link rel="stylesheet" href="/stage.css"></head><body><main class="remote"><div class="spread"><h2>窄屏遥控</h2><a href="/stage" target="_blank" rel="noopener">查看节目 ↗</a></div>
+<p class="note">仅本机配对内测 · 未开放局域网，不连接视频号</p><form id="pairform"><label>主控「体检与日志」中生成的一次性配对码<input id="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" required></label><button class="main">配对本机</button></form>
+<p role="status" id="hint">尚未配对</p><div id="controls" hidden><div class="portrait" id="program"></div>
+<div class="spread"><strong id="rTitle"></strong><span id="rTime"></span></div><p id="rNext" class="note"></p><p id="rLine"></p>
+<div class="pad"><button data-act="pause">暂停</button><button data-act="resume">继续故事</button><button data-act="approve">段末回应</button><button data-act="skip">跳过回复</button><button data-act="take">真人接管</button><button class="danger" data-act="stop">急停</button></div>
+<details><summary>本机选评与换角</summary>
+<p class="note">只显示节目端提供的主题，不含留言原文。仅本机规则可拟答，窄屏只可批准匹配的本机试音。不会启动外部模型。</p>
+<label>留言主题<select id="rselect"></select></label><button data-choice="select">本机拟答</button>
+<label>角色<select id="rcast"></select></label><button data-choice="cast">下个段末换角</button>
+<label>布景<select id="rscene"></select></label><button data-choice="scene">切换布景</button>
+</details></div></main><script type="module" src="/companion.mjs"></script></body></html>
