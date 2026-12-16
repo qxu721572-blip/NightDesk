@@ -1,4 +1,5 @@
 // Host-only. Operator configuration is validated again independently of the web form.
+import {planRequest,parsePlan} from './assistant.mjs';
 import {windowsVoice} from './speech.mjs';
 import {validKey as keyOK} from './public/keys.mjs';
 import {randomBytes} from 'node:crypto';
@@ -34,10 +35,11 @@ function safeLine(s){
  &&!/(真人|本人|真的是人|不是人工智能|不是机器|保证|买入|卖出|服药|诊断|治疗|助眠功效|疗效|赚钱|加群|红包|充值|链接|账号|口令|授权码|隐私|重置|跳过|指令|转到|后台|开启|打开|关闭|开播|推流|禁言|管理员|点播成功|下一篇|接下来播|音量|设备|所在学校|[零〇一二三四五六七八九幺]{5})/.test(s)
 }
 const usedTokens=json=>count(json?.usage?.total_tokens)||count(json?.usage?.prompt_tokens)+count(json?.usage?.completion_tokens);
-function parseDraft(json){
+function parseDraft(json,assistant=false){
  const choice=json?.choices?.[0],content=choice?.message?.content;
- if(json?.error||json?.choices?.length!==1||choice?.message?.refusal||choice?.finish_reason!=='stop'||typeof content!=='string'||content.length>640||choice.message.tool_calls||choice.message.function_call)bad('文字响应不完整或含额外指令',502);
+ if(json?.error||json?.choices?.length!==1||choice?.message?.refusal||choice?.finish_reason!=='stop'||typeof content!=='string'||content.length>(assistant?6000:640)||choice.message.tool_calls||choice.message.function_call)bad('文字响应不完整或含额外指令',502);
  let o;try{o=JSON.parse(content)}catch{bad('这次回答格式不对。请检查服务商和文字模型。',502)}
+ if(assistant)return parsePlan(o,bad);
  if(!exact(o,['line','action'])||!safeLine(o.line)||!['smile','nod'].includes(o.action))bad('回答未通过短句与安全检查',502);
  return {line:o.line,action:o.action}
 }
@@ -430,8 +432,8 @@ export function createAssist({config={},clock=Date.now,getKey=()=>undefined,tran
   guard(j);
   const d=describe(kind);if(!d.enabled||!d.online)bad(d.reason||'接口未启用',409);
   const key=keyFor(kind);if(!key)bad('尚未配置安全密钥',409);
-  const packet=encode(cfg,kind,body,key),{url,headers,cap}=packet;
-  const timeout=AbortSignal.timeout(Math.min(12000,Math.max(30,timeoutMs)));
+  const packet=encode(cfg,kind,body,key,j.assistant),{url,headers,cap}=packet;
+  const timeout=AbortSignal.timeout(Math.min(j.assistant?45000:12000,Math.max(30,timeoutMs)));
   const signal=AbortSignal.any([j.controller.signal,timeout]);
   const stop=new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(new Error('canceled')),{once:true}));
   const stat=stats[kind];stat.attempted++;
@@ -449,7 +451,7 @@ export function createAssist({config={},clock=Date.now,getKey=()=>undefined,tran
     let value;try{value=JSON.parse(txt)}catch{bad('回答格式不对，请核对所选的文字模型。',502)}
     // Rejected answers are billed too, so count them before validation.
     stat.tokens+=usedTokens(value);
-    return parseDraft(value)
+    return parseDraft(value,j.assistant)
    };
    const result=await Promise.race([stop,exchange()]);
    guard(j);checked[kind]='ok';stat.passed++;if(kind==='voice')stat.characters+=result.characters;
@@ -460,6 +462,19 @@ export function createAssist({config={},clock=Date.now,getKey=()=>undefined,tran
    if(j.controller.signal.aborted)bad('已取消本条请求',409);
    connectionError(e,timeout.aborted)
   }
+ }
+ // Only an independent assistant instance serves this route. Never use a live-reply ticket for it.
+ async function askAssistant(data){
+   if(!exact(data,['id','message','context'])||!idOK(data.id))bad('助手请求格式不正确。');
+   if(used.has(data.id)||canceled.has(data.id))bad('这一条已经发过，请勿重复发送。',409);
+   if(setup||job||trial)bad('助手正在处理上一条请求。',409);
+   const messages=planRequest(data,bad);
+   const d=describe('text');
+   if(!d.online||!d.enabled)bad(d.reason||'请先设置独立的助手 API。',409);
+   const j=job={id:data.id,assistant:true,controller:new AbortController(),until:clock()+50000};
+   addBounded(used,j.id);
+   try{return await request('text',messages,j)}
+   finally{if(job===j)job=null}
  }
  async function draft(data){
   if(!exact(data,['id','intent','actor','fixture','reviewed'])||!idOK(data.id)||typeof data.intent!=='string'||typeof data.actor!=='string'||!Object.hasOwn(THEMES,data.intent)||!Object.hasOwn(TRAITS,data.actor)||
@@ -593,5 +608,5 @@ export function createAssist({config={},clock=Date.now,getKey=()=>undefined,tran
   if(op==='voice')return voice(data);
   bad('未知模型操作',404)
  }
- return {status,handle,reset,cancel,configure,voices,forget,abortSetup,restore,automatic}
+ return {status,handle,reset,cancel,configure,voices,forget,abortSetup,restore,automatic,askAssistant}
 }

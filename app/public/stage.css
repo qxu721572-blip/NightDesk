@@ -5,6 +5,7 @@
 .portrait .flag,.portrait .vcaption{position:absolute;left:5%;width:90%;overflow-wrap:anywhere;text-shadow:0 .42cqw 2cqw #08101b96}
 .portrait .flag{top:3.5%;font-size:3.55cqw;font-weight:600;letter-spacing:.45cqw;color:#fff0c7}
 .portrait .vcaption{top:85%;transform:translateY(-50%);font-size:5.25cqw;font-weight:500;line-height:1.55;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.portrait[data-backdrop=true] :is(.reader,.book){display:none}
 .portrait [class=reader]{transform-origin:180px 454px;animation:breathe 4.2s ease-in-out infinite}
 .portrait .blink{transform-origin:180px 285px;animation:blink 5.5s infinite}
 .portrait .jaw{transform-origin:180px 315px;transform:scaleY(var(--jaw,0));transition:transform .09s}

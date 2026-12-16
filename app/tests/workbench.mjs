@@ -58,7 +58,7 @@ await page.addInitScript(()=>{
 });
 const click=id=>page.locator('#'+id).click(),fill=(id,v)=>page.fill('#'+id,v);
 const wait=(id,text,timeout=12500)=>page.waitForFunction(([id,t])=>document.getElementById(id)?.textContent.includes(t),[id,text],{timeout});
-const ready=async()=>{await page.waitForSelector('#quickPair:enabled');await page.waitForSelector('#roleCards button')};
+const ready=async()=>{await page.waitForSelector('#quickPair:enabled');await page.waitForSelector('#roleCards .roleCard')};
 const cast=async id=>page.click('[data-actor="'+id+'"]');
 const shot=async(name,reset=true)=>{
  if(reset)await page.evaluate(()=>window.scrollTo(0,0));
@@ -100,7 +100,7 @@ async function run(){
    await checkAlerts({page,lib,ready,upload,wav,manual,click,wait,shot,calls,flashes:()=>flashes});
    assert.deepEqual(faults,[]);return
  }
- assert.equal(await page.locator('#roleCards button').count(),3);
+ assert.equal(await page.locator('#roleCards .roleCard').count(),3);
  assert.equal(await page.locator('#ruleList input').count(),3);
  assert.equal(await page.textContent('#preview'),'');
  for(const [width,height] of [[320,720],[390,844],[768,1024],[1050,800],[1120,768],[1366,768],[1920,1080]]){
@@ -194,7 +194,7 @@ async function run(){
  await page.getByRole('button',{name:'执行规则',exact:true}).click();await wait('events','REPLY_ARM');
  await wait('phase','预录短句',16000);await wait('events','REPLY_FINISH');
  assert.equal(calls.filter(p=>p==='/api/desktop/welcome').length,1);
- await click('stop');await wait('phase','急停锁定');await page.reload();await page.waitForSelector('#roleCards button');
+ await click('stop');await wait('phase','急停锁定');await page.reload();await page.waitForSelector('#roleCards .roleCard');
  await wait('phase','急停锁定');assert(await page.isDisabled('#quickPair'));assert.equal(await page.isEnabled('#choosePanel'),false);
  assert.deepEqual(faults,[]);
  assert.equal(calls.filter(p=>p.startsWith('/api/assist/')&&!p.endsWith('/status')).length,0);
@@ -230,7 +230,7 @@ async function run(){
  await page.goto('about:blank');await page.close();
  page=await browser.newPage({viewport,locale:'zh-CN'});await instrument();
  await page.goto(origin);await ready();await click('deskExtras');await page.click('[data-tab=save]');
- assert.equal(await page.locator('#roleCards button').count(),3);
+ assert.equal(await page.locator('#roleCards .roleCard').count(),3);
  expected='恢复节目单';
  await page.setInputFiles('#restoreFile',{name:'恢复.json',buffer:bytes,mimeType:'application/json'});await click('restoreGo');
  await wait('title','02-晨曦');await wait('phase','已暂停');await page.click('#topBar .brand');

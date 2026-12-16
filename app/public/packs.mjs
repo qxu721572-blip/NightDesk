@@ -15,6 +15,8 @@ export const characters=[
  {...base,kind:'character',id:'shanlan',name:'山岚',hair:'#BDB5CB',iris:'#82689C',coat:'#864E61',accent:'#F4BD98',cut:'bob',persona:'明快、爱听新名字，习惯短句。',voice:'fixture-b',speed:1.04,scene:'moon'},
  lili
 ];
+// A background-only program is playable even when the library has no presenter.
+export const sceneOnly={...characters[0],id:'nd-backdrop',name:'仅布景',persona:'画面保留布景和原声视频，不显示人物。'};
 export const scenes=[
  {kind:'scene',id:'rain',version:1,name:'雨夜书窗',style:'rain',sky:'#14223D',sky2:'#40687C',glow:'#FBBE81',author:'晚舟试播台',license:'本机试验'},
  {kind:'scene',id:'moon',version:1,name:'月下山谷',style:'moon',sky:'#251F44',sky2:'#836D94',glow:'#F3CFA5',author:'晚舟试播台',license:'本机试验'}
@@ -28,6 +30,7 @@ export function parsePack(raw){
  const common=['kind','id','version','author','license'];
  if(!raw||raw.version!==1)throw Error('仅支持版本 1 的本地素材包');
  let p={kind:raw.kind,version:1,id:id(raw.id),author:s(raw.author,48),license:s(raw.license,160)};
+  if(p.id===sceneOnly.id)throw Error('这是仅布景模式的保留编号');
   if(isStill(p.id))throw Error('这是图片保留编号，请换一个编号');
   if(videoId(p.id))throw Error('这是视频角色保留编号，请换一个插画编号');
  if(raw.kind==='character'){

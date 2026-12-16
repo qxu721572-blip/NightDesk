@@ -574,6 +574,8 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    update()
  }
  function dispose(){disposed=true;stopReader(undefined,false);stopWindow(undefined,false);welcome.dispose()}
- update();return {event,update,dispose,reviewMessage,get pendingHuman(){return notices.paused},connect(next){tools=next;update()},capture:()=>source?.origin,
+ update();return {event,update,dispose,reviewMessage,get pendingHuman(){return notices.paused},
+   get captureMode(){return source?.cropping||source&&!source.running?'crop':source?.mode},
+   get repliesPaused(){return !!(source?.off||source?.suspended)},connect(next){tools=next;update()},capture:()=>source?.origin,
    sourceChanged(){hint='';update()},speech:(line,signal)=>request('welcome',{line},signal),addWelcome:values=>welcome.append(values)}
 }

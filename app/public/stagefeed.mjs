@@ -52,11 +52,11 @@ function drawReader(c,v,layers){
  };
  c.save();c.scale(W/360,H/640);
  draw(layers.skyLayer);if(layers.drops)move(layers.drops);draw(layers.windowLayer);
- move(layers.reader,()=>move(layers.face,()=>{
+ if(v.actor.id!=='nd-backdrop')move(layers.reader,()=>move(layers.face,()=>{
    move(layers.blink);
    if(v.mouth>0){c.beginPath();c.ellipse(180,315,7,6*Math.min(1,v.mouth),0,0,2*Math.PI);c.fillStyle='#8f434e';c.fill()}
  }));
- draw(layers.deskLayer);move(layers.book);draw(layers.lampLayer);
+ draw(layers.deskLayer);if(v.actor.id!=='nd-backdrop')move(layers.book);draw(layers.lampLayer);
  c.restore()
 }
 function paintWords(c,v){

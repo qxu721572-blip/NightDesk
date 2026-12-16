@@ -80,6 +80,7 @@ export function paint(root,v){
    delete root.dataset.film;delete root.dataset.movie;delete root.dataset.lili
  }
  const a=v?.actor||{},s=v?.scene||{},c={...a,...s};
+ root.dataset.backdrop=String(a.id==='nd-backdrop'&&!v.film);
  const silver=a.id==='lili',movie=!!a.movie||videoId(a.id),still=isStill(a.id)?a.id:'';
  if(root.dataset.lili!==String(silver)||!!root.dataset.movie!==movie||(root.dataset.still||'')!==still){
   releaseMovie(root);

@@ -1,4 +1,5 @@
 // A portable .ndrole contains one small JSON header followed by untouched movie bytes.
+export const sampleId='v-4566b6daee23447e4c38';
 export const slots={idle:'待机',story:'讲故事',reply:'回应',welcome:'欢迎'};
 export const mime={mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm',mov:'video/quicktime'};
 export const MAX_PREFIX=4108;

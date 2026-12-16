@@ -152,6 +152,13 @@ body:has(#phase[data-playing=true]) #play:before{border:0;border-inline:3px soli
 #characterDesk{grid-area:cast;display:grid;grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr) auto;gap:10px}
 #roleCards{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(85px,6.8vw,135px),1fr));gap:9px;overflow:auto;align-content:start}
 #roleCards .roleCard{position:relative;display:grid;grid-template-columns:100%;grid-template-rows:minmax(0,1fr) auto auto;padding:4px 4px 6px;background:#0d121b;border:1px solid #2b3746;overflow:hidden;gap:0;border-radius:7px}
+#roleCards .roleTile{position:relative;min-width:0;min-height:0}
+#roleCards .roleCard{width:100%;height:100%}
+#roleCards .removeRole{position:absolute;top:7px;left:7px;display:grid;place-items:center;width:25px;height:25px;min-height:0;padding:0;border:1px solid #ffffff38;border-radius:50%;font:20px/1 Arial;color:#fff;background:#0a101edb}
+#roleCards .removeRole:hover,#roleCards .removeRole:focus-visible{background:#952f3e;border-color:#ffb6bf}
+#roleCards .emptyRoles{grid-column:1/-1;display:flex;align-items:center;align-content:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;text-align:center;border:1px dashed #364861;border-radius:8px;padding:6px}
+.emptyRoles :is(strong,span){width:100%;font-size:14px}
+.emptyRoles span{color:#a9bdd4;font-size:13px}
 #roleCards .roleCard:hover{border-color:#5f87a9}
 #roleCards .roleCard[aria-pressed=true]{border-color:var(--blue);background:#0c263b;box-shadow:inset 0 0 0 1px var(--blue)}
 .roleCard[aria-pressed=true]:after{content:"";position:absolute;top:8px;right:8px;width:18px;height:18px;border-radius:50%;background:#53caff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Cpath d='m5 9 3 3 5-6' fill='none' stroke='%23042436' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center no-repeat}
@@ -395,7 +402,7 @@ body:has(#phase[data-playing=true]) #play:before{border:0;border-inline:3px soli
 }
 @media(max-width:1119px){
  :root{--space:10px;--gutter:12px;--top:380px}
- #topBar .jump button:not(#openRooms):not(#deskExtras){display:none}
+ #topBar .jump button:not(#openRooms):not(#deskExtras):not(#openAssistant){display:none}
  #topBar .signals{gap:8px}
  #topBar .brand strong{font-size:17px}
  .console .desk{display:grid;width:calc(100% - var(--gutter) * 2);grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"media monitor" "queue queue" "cast rules" "messages brain" "tools tools"}

@@ -70,7 +70,7 @@ export function operator(opts){
     return {当前模式:p.mode,发起次数:p.attempted,完成次数:p.passed,...(k==='voice'?{已知字符:p.characters}:{已知总词元:p.tokens}),
      假定每次元:p0?rate:null,估算元:s.test?null:p.attempted===0?0:p0?Number((rate*p.attempted).toFixed(8)):null}
   };
-  const data={版本:'0.4.1',说明:'本机试播。节目为本页累计，模型计数为服务进程本轮累计。估算按自填平均单价乘请求次数，空值未知，非账单。',
+  const data={版本:'0.4.2',说明:'本机试播。节目为本页累计，模型计数为服务进程本轮直播互动和配音累计，不含主控助手。估算按自填平均单价乘请求次数，空值未知，非账单。',
    生成时间:new Date().toISOString(),本地测试替身:s?.test??null,节奏:paceLabel[pace],复听关注:$('issue').value,
    节目:{篇数:r.queue.length,段数:r.queue.reduce((a,x)=>a+x.clips.length,0),实际开口:r.replies,合并:r.merged,拦截:r.blocked,预录排入:tally.RECORDED_ARM||0,
     确认到备妥:{样本:prepared,平均毫秒:prepared?Math.round(waited/prepared):null,最长毫秒:prepared?peak:null}},

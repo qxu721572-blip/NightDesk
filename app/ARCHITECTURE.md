@@ -1,6 +1,13 @@
-# 夜读电台 NightDesk 0.4.1 技术交接
+# 夜读电台 NightDesk 0.4.2 技术交接
 
 **验收范围为本机排练。** 主控用原生 JavaScript，Node.js 在回环地址提供服务。Windows 64 位包内含 Node.js 24.22.0 与许可证、启动器和四个本机助手的源码及程序。无需 npm install。未打包本机配置、密钥、原画或个人录音。启动器和本机助手未做商业签名。
+
+## 0.4.2 主控助手和形象库
+
+- 主控的 assistant-panel、assistant-settings 和 assistant-commands 负责交互、服务设置与确认。助手不参与节目帧、手机遥控和自动选评。固定状态枚举与可建议的操作定义见 public/assistant-actions.mjs。网页只用纯文本展示结果，修改设置仍走原有控件。
+- 本机服务在 /api/assistant/ 下提供 status、configure、ask 和 forget。验证当前主控身份，配置密钥用独立用途的会话信封传递。助手有独立的 createAssist 实例，独立的主控助手加密存储、请求计数与取消机制。状态和操作者请求不会成为节目文本。直播的 /api/assist/ 不使用助手凭据。
+- assistant.mjs 校验问题、状态和模型建议，adapters.mjs 分离助手与直播回答格式。额外验证可在 Windows 的 app 目录运行 tests/assistant-browser.mjs 和 tests/cast-library.mjs，需 Playwright、浏览器和发行包本机组件。助手验证仅在服务商网络层使用模拟响应。
+- 移除内置形象后，主控按当前浏览器的移除清单过滤形象和示例视频，「仅布景」可独立渲染预览、节目和录制画面。移除操作保留包内示例。原声视频仍保留片内人物。
 
 ## 0.4.1 主控分工
 

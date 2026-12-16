@@ -1,17 +1,18 @@
 <!doctype html><html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NightDesk · 夜读电台</title><link rel="stylesheet" href="/radio.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/onboard.css"><link rel="stylesheet" href="/workbench.css"></head>
+<title>NightDesk · 夜读电台</title><link rel="stylesheet" href="/radio.css"><link rel="stylesheet" href="/stage.css"><link rel="stylesheet" href="/onboard.css"><link rel="stylesheet" href="/workbench.css"><link rel="stylesheet" href="/assistant.css"></head>
 <body class="console">
 <div id="deskHead">
 <header id="topBar">
-  <button class="brand" data-go="home" aria-label="回到夜读电台工作台"><svg width="27" height="27" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14ZM15 5v4m3-6v8m3-6v4"/></svg><strong>夜读电台</strong><span>NightDesk <em>0.4.1</em></span></button>
+  <button class="brand" data-go="home" aria-label="回到夜读电台工作台"><svg width="27" height="27" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14ZM15 5v4m3-6v8m3-6v4"/></svg><strong>夜读电台</strong><span>NightDesk <em>0.4.2</em></span></button>
   <div class="jump">
     <button data-go="rooms" id="openRooms"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>房间管理</button>
     <button id="showMixer" data-go="audio"><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h10m4 0h4M3 18h5m4 0h9M6 4h4v4H6zM13 10h4v4h-4zM8 16h4v4H8z"/></svg>混音</button>
     <button data-go="output">输出与录制</button>
     <button id="deskExtras">更多工具</button>
+    <button id="openAssistant" aria-expanded="false" aria-controls="assistantPanel" disabled><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" aria-hidden="true"><path d="m8 3 1.9 5.1L15 10l-5.1 1.9L8 17l-1.9-5.1L1 10l5.1-1.9Z"/><path d="M16 1v6m-3-3h6"/></svg>AI 助手</button>
   </div>
-  <div class="signals" aria-label="现场状态"><span id="linkstate" class="status">主控准备中</span><span id="micBadge">麦克风关</span><span id="costBadge">核对费用中</span></div>
+  <div class="signals" aria-label="现场状态"><span id="linkstate" class="status">主控准备中</span><span id="micBadge">麦克风关</span><span id="costBadge" title="仅统计直播互动和配音。助手用量在 AI 助手中查看。">核对费用中</span></div>
   <div class="row headerOps">
     <button id="quickLocal" class="main" disabled>准备免费示例</button>
 <button id="play" class="main" hidden disabled>开始排练</button>
@@ -392,6 +393,7 @@
 <label>插画角色或场景配置（.json）<input id="pack" type="file" accept=".json"></label><button id="importPack">校验并导入</button>
 <p class="note">这里只放轻量的插画或布景设置。视频请用上方「视频角色」。示例见软件里的「角色包示例」。</p>
 </div>
+<div id="restoreActors" class="row wrap" hidden><strong>已移除的内置形象</strong><div id="restoreChoices" class="row wrap"></div><button id="restoreAll">全部恢复</button></div>
 <h3>角色预览与切换</h3><div class="row wrap"><select id="pickActor" aria-label="预览角色"></select><button id="audition">试听回复</button><button id="showAction">预览动作</button></div>
 <div class="pair"><div id="mini" class="portrait"></div><div><h3 id="actorTitle"></h3><p class="note" id="bio"></p><div id="miniProblem" role="status" class="mediaNote"></div>
 <label class="check"><input type="checkbox" id="keep" checked>保留当前场景</label><div class="row wrap"><button class="main" id="swapseq">使用这个角色</button><button id="swapend">篇末切换</button></div></div></div>
@@ -405,7 +407,7 @@
 <p class="note">闭口显示原画；按人声音量选择三档。重新载入或关闭主控后须再次选择。临时图层不写入素材库，不进备份和云模型。</p></details>
 <h3>场景与素材管理</h3>
 <p class="note">视频角色导出为 .ndrole，包含原始视频和动作设置。插画角色导出为 JSON。两者都不含故事录音与密钥。</p><div class="row wrap"><select id="pickScene" aria-label="预览场景"></select><button id="useScene">使用此场景</button></div>
-<div class="row wrap"><button id="exportActor">导出角色包</button><button id="exportScene">导出场景包</button><button id="rmActor" class="thin">移除自建角色</button><button id="rmScene" class="thin">移除自建场景</button></div>
+<div class="row wrap"><button id="exportActor">导出角色包</button><button id="exportScene">导出场景包</button><button id="rmActor" class="thin">移除这个角色</button><button id="rmScene" class="thin">移除自建场景</button></div>
 </section>
 <section data-page="library" hidden><div class="spread"><h2>选自己的故事</h2><button data-go="home" class="thin">返回主控 ↑</button></div>
 <form id="importStory">
@@ -504,6 +506,69 @@
 <button id="saveReport">导出试播复盘 JSON</button></details><h3>本轮事件</h3><p class="note">仅保留最近 120 条本机事件，不写观众原文，刷新后清空。</p><ol id="events"></ol>
 </section></div>
 </main>
+<aside id="assistantPanel" aria-labelledby="assistantTitle" hidden>
+  <div class="assistantHead">
+    <div><h2 id="assistantTitle">AI 助手</h2><span id="helperProvider">只在主控显示</span></div>
+    <button id="helperConfig" class="thin" aria-expanded="false" aria-controls="helperSettings">独立 API</button>
+    <button id="closeHelper" class="thin" aria-label="收起 AI 助手" title="收起">×</button>
+  </div>
+  <div id="helperBody">
+    <form id="helperSettings" autocomplete="off" hidden>
+      <div class="spread"><strong>助手专用 API</strong><a id="helperKeyLink" target="_blank" rel="noopener noreferrer">去获取密钥 ↗</a></div>
+      <p class="helperNote">只用于和你对话。密钥和次数与直播回复、配音分开。</p>
+      <label>服务商<select id="helperVendor"></select></label>
+      <label id="helperBaseRow" hidden>服务地址<input id="helperBase" type="url" placeholder="https://api.example.com/v1" maxlength="210" spellcheck="false"></label>
+      <label id="helperCustomModelRow" hidden>模型 ID<input id="helperCustomModel" placeholder="填写服务商提供的模型名" maxlength="119" spellcheck="false"></label>
+      <label>助手 API 密钥<input type="password" id="helperKey" inputmode="text" maxlength="256" autocomplete="off" spellcheck="false" placeholder="粘贴助手专用的 API Key"></label>
+      <p id="helperDestination" class="helperNote"></p>
+      <label class="check" id="helperRememberLabel"><input id="helperRemember" type="checkbox" checked>在这台电脑上加密记住</label>
+      <p class="helperNote" id="helperRememberNote" hidden>仅本次使用。此前保存的助手配置会保留，可点「清除助手设置」删除。</p>
+      <details id="helperAdvanced">
+        <summary>模型与使用上限</summary>
+        <label id="helperModelRow">选择模型<select id="helperModel"></select></label>
+        <label id="helperSpaceRow" hidden>北京专属地址或空间 ID<input id="helperSpace" placeholder="选填，默认使用公共地址" maxlength="210" spellcheck="false"></label>
+        <label>本次启动最多请求几次<input id="helperBudget" type="number" min="1" max="20" step="1" value="10" required></label>
+        <p class="helperNote"><span id="helperUsed"></span>最多 20 次。测试、失败和发出后的取消都计次。修改设置不会清零。</p>
+      </details>
+      <div class="row wrap">
+        <button type="submit" id="helperSave" class="main">保存设置</button>
+        <button type="submit" id="helperTest">保存并测试 · 1 次</button>
+        <button type="button" id="helperForget" class="thin">清除助手设置</button>
+      </div>
+      <p class="helperNote">只保存不请求。测试会发送固定的问候，可能产生费用。</p>
+    </form>
+    <div id="helperChat">
+      <div id="helperSnapshot">
+        <div class="spread"><strong>工作台状态</strong><button id="helperScan" class="thin">本机排查</button></div>
+        <div id="helperChips"></div>
+        <p id="helperHint" class="helperNote"></p>
+      </div>
+      <div id="helperQuick">
+        <button data-tip="chat">没读到弹幕</button><button data-tip="roles">移除形象</button>
+        <button data-tip="clock">设置定时欢迎</button><button data-tip="story">写小故事</button>
+        <button data-tip="greeting">写欢迎语</button><button data-tip="reply">拟弹幕回复</button>
+      </div>
+      <div id="helperResult" hidden>
+        <div id="helperQuestion"></div>
+        <div id="helperOrigin"></div>
+        <div id="helperAnswer" aria-live="polite"></div>
+        <textarea id="helperDraft" rows="5" aria-label="修改助手草稿" spellcheck="false" hidden></textarea>
+        <p id="helperPlan" class="helperNote"></p>
+        <div class="row wrap" id="helperActions"></div>
+      </div>
+    </div>
+  </div>
+  <p id="helperFeedback" role="status" hidden></p>
+  <form id="helperComposer" autocomplete="off">
+    <textarea id="helperInput" maxlength="1200" rows="3" aria-label="询问主控助手" placeholder="例如，帮我把欢迎语改成每 5 分钟一次"></textarea>
+    <div class="spread"><label class="check"><input type="checkbox" id="helperShare" checked>附带工作台状态</label>
+      <button id="helperSend" class="main" type="submit">本机查询</button>
+      <button id="helperCancel" type="button" hidden>取消请求</button>
+    </div>
+    <p id="helperCost" class="helperNote"></p>
+    <details id="helperShareDetails"><summary>查看发送内容</summary><p id="helperShared" class="helperNote"></p></details>
+  </form>
+</aside>
 <dialog id="deskDialog" aria-labelledby="deskDialogTitle">
   <div class="spread"><h2 id="deskDialogTitle"></h2><div class="row"><button id="sheetPanic" class="danger" hidden>急停 Esc</button><button id="dismissSheet" class="thin" aria-label="关闭">关闭 ×</button></div></div>
   <form id="deskForm">

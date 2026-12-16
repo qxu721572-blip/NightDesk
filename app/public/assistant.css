@@ -1,0 +1,62 @@
+/* The host-only drawer stays below the transport and emergency controls. */
+#topBar .jump #openAssistant{display:inline-flex;gap:5px;background:#102739;border:1px solid #255677;color:#83d8ff;font-weight:650}
+#topBar .jump #openAssistant:is(:hover,[aria-expanded=true]){color:#e2f6ff;background:#15466a;border-color:#53bfed}
+#assistantPanel{
+ position:fixed;inset:auto 14px 14px auto;top:var(--helper-y,74px);z-index:9;
+ width:min(423px,calc(100vw - 28px));display:flex;flex-direction:column;gap:0;
+ overflow:hidden;color:var(--ink);border:1px solid #385067;border-radius:14px;
+ background:#0f1723;box-shadow:0 18px 65px #000a,0 0 0 1px #08101888;
+ font-size:14px;line-height:1.6;
+}
+#assistantPanel[hidden],#assistantPanel [hidden]{display:none!important}
+#assistantPanel :is(input,textarea,select):not([type=checkbox]){width:100%;max-width:none;min-width:0;font-size:14px;line-height:1.6;background:#0a111c;border-color:#33465b}
+#assistantPanel :is(p,h2,label){margin:0}
+#assistantPanel :is(button,summary,a){cursor:pointer}
+#assistantPanel button:disabled{cursor:default}
+#assistantPanel .helperNote,#helperProvider,#helperShared{font-size:12px;color:#a7bdd3;line-height:1.55;overflow-wrap:anywhere}
+#assistantPanel .assistantHead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;padding:14px 16px;background:#131f2e;border-bottom:1px solid #27384c}
+.assistantHead>div{min-width:0;flex:1}
+#assistantTitle{font-size:17px;font-weight:650}
+#helperProvider{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#assistantPanel #closeHelper{display:grid;place-items:center;color:#b4c4d7;font:25px/1 Arial;width:31px;height:31px}
+#helperConfig{white-space:nowrap}
+#helperBody{padding:16px;flex:auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#assistantPanel :is(#helperSnapshot,#helperSettings,#helperComposer,#helperChat,#helperResult){display:grid;grid-template-columns:minmax(0,1fr);gap:11px}
+#assistantPanel #helperSnapshot{background:#132233;border:1px solid #274158;border-radius:9px;padding:11px 13px;gap:6px}
+#helperChips,#helperQuick{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#helperChips span{font-size:12px;line-height:1.55;padding:2px 8px;color:#c9e8ff;border-radius:4px;background:#203b55}
+#helperQuick button{font-size:13px;color:#c0d4e8;padding:5px 10px;min-height:30px;border-radius:16px;background:#111c2a}
+#helperQuick button:hover{background:#1d3144;border-color:#4881a7}
+#helperSettings label:not(.check){display:grid;gap:5px;font-size:13px;color:#cfe0f3}
+#helperSettings .check,#helperComposer .check{display:flex;gap:7px;align-items:center;font-size:13px;color:#bfcee2}
+#assistantPanel :is(input[type=checkbox]){width:16px;height:16px;accent-color:var(--blue);margin:0}
+#assistantPanel details{min-width:0;border:none;padding:0;background:none;margin:0}
+#assistantPanel summary,#assistantPanel a{font-size:13px;color:#7ad1ff}
+#helperAdvanced[open]>*+*,#helperShareDetails[open] p{margin-top:8px}
+#assistantPanel #helperResult{gap:9px;margin-top:5px}
+#helperQuestion{justify-self:end;max-width:92%;padding:8px 12px;background:#163a54;border-radius:10px 10px 2px 10px;overflow-wrap:anywhere;color:#e0f4ff;white-space:pre-wrap}
+#helperOrigin{font-weight:650;color:#7fe0ca;font-size:13px;margin-top:6px}
+#helperAnswer,#helperDraft{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.72}
+#helperDraft{resize:vertical;min-height:110px;max-height:42vh}
+#assistantPanel #helperFeedback{padding:9px 16px;color:#8ce9cd;font-size:13px;background:#0e302b;border-block:1px solid #24554e}
+#assistantPanel #helperFeedback[data-error=true]{color:#ffcd97;background:#36271c;border-color:#59402b}
+#assistantPanel #helperComposer{padding:14px 16px;gap:8px;background:#111b29;border-top:1px solid #2b3c51}
+#helperInput{resize:vertical;min-height:62px;max-height:22vh}
+#assistantPanel #helperShareDetails summary{font-size:12px}
+#assistantPanel :focus-visible,.helperTarget:focus{outline:2px solid var(--blue);outline-offset:2px}
+.helperTarget{outline:2px solid #59caff;outline-offset:2px}
+@media(max-width:1300px){#topBar .jump button{padding-inline:5px}#topBar .jump{gap:2px;padding-left:6px}#topBar .jump svg{display:none}}
+@media(max-width:935px){#topBar .jump #openAssistant{padding-inline:6px}#topBar .jump{gap:4px}}
+@media(max-width:725px){
+ #topBar .jump #openAssistant{font-size:12px;padding:1px 6px}
+ #topBar .jump{gap:9px}
+ #assistantPanel{inset:var(--helper-y,90px) 6px 6px auto;width:min(423px,calc(100vw - 12px));border-radius:10px}
+ #helperBody{padding:12px}
+}
+@media(max-width:415px){#topBar .jump{gap:7px}#topBar .jump button:not(#openAssistant){font-size:11px}}
+@media(max-height:645px){
+ #assistantPanel #helperComposer{padding:8px 14px;gap:5px}
+ #helperInput{height:60px}
+ #assistantPanel .assistantHead{padding:8px 14px}
+ #helperBody{padding:10px 14px}
+}

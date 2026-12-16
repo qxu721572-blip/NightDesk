@@ -1,3 +1,4 @@
+import {actions} from './public/assistant-actions.mjs';
 import {baseInfo,isOnline,all,beijingHost,BREEZE_HOST} from './public/routes.mjs';
 
 export function modelOf(c,k){
@@ -28,29 +29,32 @@ export function target(c,k){
 const schema={type:'json_schema',json_schema:{name:'radio_reply',strict:true,
  schema:{type:'object',properties:{line:{type:'string'},action:{type:'string',enum:['smile','nod']}},
  required:['line','action'],additionalProperties:false}}};
-function chat(c,messages){
+const assistantSchema={type:'json_schema',json_schema:{name:'nightdesk_suggestion',strict:true,
+ schema:{type:'object',properties:{answer:{type:'string'},action:{type:'string',enum:Object.keys(actions)}},
+ required:['answer','action'],additionalProperties:false}}};
+function chat(c,messages,assistant){
  const model=modelOf(c,'text');
- const format=['gemini','openai'].includes(c.text)?schema:{type:'json_object'};
+ const format=['gemini','openai'].includes(c.text)?(assistant?assistantSchema:schema):{type:'json_object'};
  const p={model,messages,stream:false,response_format:format};
  switch(c.text){
-  case 'deepseek':return {...p,thinking:{type:'disabled'},max_tokens:168};
-  case 'openai':return {...p,max_completion_tokens:192,...(/^gpt-(?:5\.4-mini|6-luna)(?:-|$)/.test(model)?{reasoning_effort:'none'}:{})};
-  case 'gemini':return {...p,max_tokens:512,reasoning_effort:'low'};
-  case 'bailian':return {...p,max_tokens:144,temperature:0.55,enable_thinking:false};
-  case 'custom':return {...p,max_tokens:192};
+  case 'deepseek':return {...p,thinking:{type:'disabled'},max_tokens:assistant?1600:168};
+  case 'openai':return {...p,max_completion_tokens:assistant?2000:192,...(/^gpt-(?:5\.4-mini|6-luna)(?:-|$)/.test(model)?{reasoning_effort:'none'}:{})};
+  case 'gemini':return {...p,max_tokens:assistant?2048:512,reasoning_effort:'low'};
+  case 'bailian':return {...p,max_tokens:assistant?1600:144,temperature:0.55,enable_thinking:false};
+  case 'custom':return {...p,max_tokens:assistant?1600:192};
   default:throw new Error('wrong chat')
  }
 }
 const escapeXML=v=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
  .replaceAll('"','&quot;').replaceAll("'","&apos;");
-export function encode(c,k,value,key){
+export function encode(c,k,value,key,assistant=false){
  const m=c[k],url=target(c,k),text=k==='text',aliyun=m==='bailian';
  const headers={'Content-Type':'application/json','Accept':text?'application/json':aliyun?'text/event-stream':'application/octet-stream, audio/pcm, audio/raw'};
  if(m==='azure')headers['Ocp-Apim-Subscription-Key']=key;
  else if(m==='eleven'||m==='breeze')headers['xi-api-key']=key;
  else headers.Authorization='Bearer '+key;
  let body;
- if(text)body=JSON.stringify(chat(c,value));
+ if(text)body=JSON.stringify(chat(c,value,assistant));
  else if(m==='azure'){
    headers['Content-Type']='application/ssml+xml';headers['User-Agent']='NightDeskRadio';
    headers['X-Microsoft-OutputFormat']='raw-24khz-16bit-mono-pcm';

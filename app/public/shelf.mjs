@@ -1,7 +1,7 @@
 import {clipURL,movieActions,hasAudioTrack} from './movies.mjs';
 import {slots,formatSize,resolveMotion} from './rolepack.mjs';
 import {stamp,paint} from './portrait.mjs';
-import {SAMPLE} from './packs.mjs';
+import {SAMPLE,sceneOnly,lili} from './packs.mjs';
 import {openStill,forgetStill,stillURL} from './stills.mjs';
 import {assemble,library,putBatch,filmFile,scanFilm} from './storage.mjs';
 
@@ -81,7 +81,7 @@ function wave(audio,el){
 }
 export function materialShelf(env){
  const {el,button,bind,wrap,put,sheet,go,notify,radio:r,sound,actors,sets,stories,phrases,imports,movies,choose,
-   selectors,editing,locked,playable,useStory,voice,director,ready,sceneChange}=env;
+   selectors,editing,locked,playable,useStory,voice,director,ready,sceneChange,removeActor,restoreActors}=env;
  let tags={},profiles={},bed='',filter='all',lastCast='',lastTable='',lastQueue='',importing=false;
  let tagsRevision=0;
  const musicById=id=>{const item=imports.get(id);return item?.kind==='background-audio'?item.story:null};
@@ -178,12 +178,26 @@ export function materialShelf(env){
        const tile=button('',()=>choose(a,'segment'),locked(),'roleCard');
        tile.dataset.actor=a.id;tile.setAttribute('aria-pressed',String(a===actor));tile.title=a.name+' · '+persona(a);
        tile.append(thumb(a,sceneFor(a),null,el),el('strong',a.name),el('small',a.movie?'视频 · '+movieActions(a.id).length+' 段':a.photo?'静态图片':'插画 · 口型'));
-       return tile
+       const card=el('div',null,'roleTile');card.append(tile);
+       if(a!==lili){
+         const del=button('×',()=>removeActor(a),locked(),'removeRole');
+         del.title='移除「'+a.name+'」';del.setAttribute('aria-label',del.title);
+         card.append(del)
+       }
+       return card
      }));
-     const active=root.querySelector('[aria-pressed=true]');
+     if(!actors.length){
+       const empty=el('div',null,'emptyRoles');
+       empty.append(el('strong','暂时只显示布景'),el('span','原声故事照常播放。可添加形象，或恢复内置形象。'),
+         button('导入形象',()=>pick(false),false,'direct'),button('恢复内置形象',()=>restoreActors(),false,'thin'));
+       root.append(empty)
+     }
+     const active=root.querySelector('[aria-pressed=true]')?.parentElement;
      if(active&&(active.offsetTop<root.scrollTop||active.offsetTop+active.offsetHeight>root.scrollTop+root.clientHeight))root.scrollTop=active.offsetTop
    }
    put('castCount',actors.length+' 个');
+   $('previewActor').hidden=$('editProfile').hidden=$('profileText').parentElement.hidden=actor===sceneOnly;
+   $('host').closest('label').hidden=!actors.length;
    put('characterTitle',actor.name+(r.swap?' · 等待切换':actor.movie?' · '+clips.length+'/4 个动作':actor.photo?' · 静态画面':' · '+scene.name));
    put('profileText',persona(actor));$('profileText').title=persona(actor);
    $('previewActor').textContent=actor.photo?'查看原图':'预览动作';
@@ -255,7 +269,7 @@ export function materialShelf(env){
    attrs.title=name+' · 编辑标签'+(item.kind==='story'?'与权重':'');
    const text=el('span');text.append(el('strong',name),el('small',item.desc+(item.kind==='story'&&weight!==1?' · 权重 '+weight:'')));
    const film=story?.source==='film'&&sound.films.items.get(key);
-   const art=film?videoThumb(film.url,el):actor||scene?thumb(actor||actors.find(a=>a.id==='wanzhou'),scene||sceneFor(actor),slot,el):wave(sound.buffers.get(key),el);
+   const art=film?videoThumb(film.url,el):actor||scene?thumb(actor||sceneOnly,scene||sceneFor(actor),slot,el):wave(sound.buffers.get(key),el);
    if(scene)art.classList.add('sceneOnly');
    attrs.append(art,text);
    const label=button(tag,()=>inspect(item),false,'tagBtn');label.title='编辑标签 · '+tag;

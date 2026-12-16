@@ -4,9 +4,9 @@ param([Parameter(Mandatory)][string] $Package)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $zip = (Resolve-Path -LiteralPath $Package).ProviderPath
-$expected = 'd54623d67a2b97ec2e7f99c9c0a1e4198aa0877ef58fa975585be75f38d2bec9'
+$expected = '51c0041e5a48a3ebc1771686b1ea69695d28cd69f003cb898348c8fb6d27d8d7'
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
-    throw '校验值不一致。请使用 NightDesk-0.4.1-Windows.zip 原始发行包。'
+    throw '校验值不一致。请使用 NightDesk-0.4.2-Windows.zip 原始发行包。'
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -25,7 +25,7 @@ $archive = [IO.Compression.ZipFile]::OpenRead($zip)
 try {
     $queue = @()
     foreach ($name in $programs) {
-        $entry = $archive.GetEntry("NightDesk-0.4.1/$name")
+        $entry = $archive.GetEntry("NightDesk-0.4.2/$name")
         if ($null -eq $entry) { throw "缺少组件：$name" }
         $target = Join-Path $root $name
         if (Test-Path -LiteralPath $target) {
@@ -40,7 +40,7 @@ try {
         $queue += $entry
     }
     foreach ($entry in $queue) {
-        $destination = Join-Path $root ($entry.FullName.Substring('NightDesk-0.4.1/'.Length))
+        $destination = Join-Path $root ($entry.FullName.Substring('NightDesk-0.4.2/'.Length))
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination, $false)
     }
     Write-Host "6 个组件已就绪，本次补齐 $($queue.Count) 个。请双击根目录的「启动夜读电台.exe」。"

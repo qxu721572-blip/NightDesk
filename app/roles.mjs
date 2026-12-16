@@ -3,7 +3,7 @@ import {createReadStream,readSync,openSync,closeSync,writeFileSync,appendFileSyn
         mkdirSync,readdirSync,statfsSync,existsSync,lstatSync} from 'node:fs';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
-import {MAX_PREFIX,CHUNK,mime,videoId,checkManifest,prefix,parseHeader} from './public/rolepack.mjs';
+import {MAX_PREFIX,CHUNK,mime,videoId,checkManifest,prefix,parseHeader,sampleId} from './public/rolepack.mjs';
 import {PublicError} from './assist.mjs';
 const key=()=>randomBytes(20).toString('hex');
 const fail=(reason,code=422)=>{throw new PublicError(reason,code)};
@@ -44,7 +44,6 @@ function serve(req,res,file,clip,download){
  const stream=createReadStream(file,{start:start+first,end:start+last});
  res.once('close',()=>stream.destroy());stream.on('error',()=>res.destroy());stream.pipe(res)
 }
-const sampleId='v-4566b6daee23447e4c38';
 export function roleLibrary(folder,sample){
  let token='',pending=null;
  const catalog=new Map();

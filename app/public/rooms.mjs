@@ -1,3 +1,4 @@
+import {sceneOnly} from './packs.mjs';
 import {targets} from './channels.mjs';
 import {screen,LocalText} from './providers.mjs';
 
@@ -92,14 +93,15 @@ export function roomPlanner({actors,stories,radio,playable,loadProgram,wrap}){
    if(!choices.some(s=>s.id===program.story))story.add(new Option(program.story?'缺少录音，请重选':choices.length?'选择故事':'故事库为空',''));
    story.disabled=!choices.length;
    for(const s of choices)story.add(new Option(s.title,s.id));
-   if(!actors.some(a=>a.id===program.actor))actor.add(new Option('角色已移除',''));
-   for(const a of actors)actor.add(new Option(a.name,a.id));
+   const cast=!actors.length||program.actor===sceneOnly.id?[sceneOnly,...actors]:actors;
+   if(!cast.some(a=>a.id===program.actor))actor.add(new Option('角色已移除',''));
+   for(const a of cast)actor.add(new Option(a.name,a.id));
    if(choices.some(s=>s.id===program.story))story.value=program.story;
-   if(actors.some(a=>a.id===program.actor))actor.value=program.actor;
+   if(cast.some(a=>a.id===program.actor))actor.value=program.actor;
    const update=()=>{load.disabled=choices.length>0&&(!story.value||!actor.value)};
    story.onchange=()=>{program.story=story.value;update();changed()};
    actor.onchange=()=>{program.actor=actor.value;update();changed()};
-   if(choices.length)load.onclick=wrap(()=>loadProgram(stories.find(x=>x.id===program.story),actors.find(x=>x.id===program.actor)));
+   if(choices.length)load.onclick=wrap(()=>loadProgram(stories.find(x=>x.id===program.story),cast.find(x=>x.id===program.actor)));
    update()
  }
  function render(){
@@ -142,7 +144,7 @@ export function roomPlanner({actors,stories,radio,playable,loadProgram,wrap}){
  $('roomTest').onsubmit=e=>{
    e.preventDefault();clearResult();result.hidden=false;
    try{
-     const draft=routeComment(rooms,$('testSource').value,$('testComment').value,actors);
+     const draft=routeComment(rooms,$('testSource').value,$('testComment').value,[...actors,sceneOnly]);
      const reply=document.createElement('b'),text=document.createElement('p'),audio=document.createElement('p');
      reply.textContent='本机拟答　'+draft.reply;
      text.textContent='文字只回　'+draft.source.name;

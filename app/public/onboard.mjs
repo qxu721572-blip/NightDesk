@@ -70,7 +70,7 @@ export function onboard({radio:r,director:d,sound,studio,bind,relay,notify,chang
      $(k+'Headline').title=cloud?p.model+(p.mode==='bailian'?p.dedicated?' · 北京专属地址':' · 北京默认地址':''):'';
      $(k+'Brief').classList.toggle('warn',p.verified==='failed'||p.mode==='windows'&&p.verified==='unavailable')
    }
-   put('costBadge',!valid?'费用状态未知':charge?(s.test?'测试替身 · 模拟计费':'在线 · 可能计费'):count?'现用本机 · 此前 '+count+' 次':'免费 · 外部 0 次');
+   put('costBadge',!valid?'互动费用未知':charge?(s.test?'测试替身 · 模拟计费':'互动 · 可能计费'):count?'互动本机 · 此前 '+count+' 次':'互动免费 · 外部 0 次');
    $('costBadge').classList.toggle('warn',charge||!valid||!!count);
    const mem=s?.memory,stored=mem?.active?.text&&mem?.active?.voice;
    const label=!valid?'等待连接':mem?.error?'恢复失败':stored?

@@ -150,5 +150,5 @@ export function workbench(options){
  $('listenMode').addEventListener('change',update);
  live.connect({origin:()=>origin('panel'),onActive(){if(!live.capture()){history=null;answering=null;focus='';showRooms()}update()},
    match:scripts.match,execute:scripts.execute,yieldToViewer:scripts.yieldToViewer,selected(g){history=null;focus=g?.id||''}});
- return {update,event,incoming,ruleButton,active,tick(){scripts.tick();lockSource()},dispose(){shelf.dispose();scripts.dispose()}}
+ return {update,event,incoming,ruleButton,active,appendReplies:scripts.appendReplies,tick(){scripts.tick();lockSource()},dispose(){shelf.dispose();scripts.dispose()}}
 }

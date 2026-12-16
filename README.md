@@ -2,13 +2,19 @@
 
 **Windows 上的互动故事电台。** 用已经录好的故事做节目，在安静的停顿处穿插一句回应或欢迎语。主控负责选素材、看留言和接管，观众看到的是独立的节目画面。
 
-**[下载 0.4.1 · Windows x64](https://github.com/qxu721572-blip/NightDesk/releases/download/v0.4.1/NightDesk-0.4.1-Windows.zip)**　｜　[三页试播图解](docs/NightDesk-0.4.1-Guide.pdf)　｜　[操作手册](app/README.md)　｜　[角色导入说明](角色包示例/角色导入说明.txt)
+**[下载 0.4.2 · Windows x64](https://github.com/qxu721572-blip/NightDesk/releases/download/v0.4.2/NightDesk-0.4.2-Windows.zip)**　｜　[三页试播图解](docs/NightDesk-0.4.2-Guide.pdf)　｜　[操作手册](app/README.md)　｜　[角色导入说明](角色包示例/角色导入说明.txt)
 
-![栖月在工作台试播，左侧是素材，中间是节目画面，右侧是角色，下方可查看留言和互动状态](docs/console.png)
+![夜读工作台，顶栏是 AI 助手，中间是节目画面，右侧是角色，下方可查看留言和互动状态](docs/console.png)
+
+## 主控 AI 助手
+
+点顶栏 **AI 助手** 可在本机排查问题、定位功能。要写故事、欢迎语和回复，打开 **独立 API**，选择服务商并填写专用密钥。选「保存设置」只在本机保存，选「保存并测试」会发出一次可能计费的请求。助手与直播回复、配音分别设置和计次，使用同一服务商账户时仍可能共享账单。
+
+助手可以提出修改建议，确认后才应用。助手对话只留在主控界面。内置的三个数字人都可从列表移除，在「管理」中恢复。详见[使用说明](app/README.md)。
 
 ## 第一次试播
 
-1. 在 [GitHub Releases](https://github.com/qxu721572-blip/NightDesk/releases/tag/v0.4.1) 中下载 `NightDesk-0.4.1-Windows.zip`，完整解压，双击 **启动夜读电台.exe**。GitHub 自动生成的 Source code 只有源码。升级前保存节目和录像，退出旧版启动器，保留原浏览器的站点数据。
+1. 在 [GitHub Releases](https://github.com/qxu721572-blip/NightDesk/releases/tag/v0.4.2) 中下载 `NightDesk-0.4.2-Windows.zip`，完整解压，双击 **启动夜读电台.exe**。GitHub 自动生成的 Source code 只有源码。升级前保存节目和录像，退出旧版启动器，保留原浏览器的站点数据。
 2. 先点 **准备免费示例**，或将自己的录音、故事视频拖进 **素材库**。示例语音需要本机安装 Windows 慧慧中文桌面语音。试播无需填写在线密钥。
 3. 选 **栖月 · 窗边夜读** 或导入自己的角色，点 **开始排练**。在 **实时弹幕** 点 **模拟小满**，打开 **试着回一句** 核对拟答。手动录入的留言只进入本机队列，自动选评需要接入消息窗口。
 4. 用直播工具采集 **NightDesk 节目画面**，不用采集主控浏览器。默认纯画面，按平台要求检查 AI 标识。节目声音从主控输出，先录一段回听，避免重复采入同一份声音。
@@ -34,7 +40,7 @@
 
 ## 开发与复核
 
-使用 Node.js 22 或更高版本。0.4.1 打包使用 Node.js 24.22.0。基础测试不需要额外安装 npm 依赖。
+使用 Node.js 22 或更高版本。0.4.2 打包使用 Node.js 24.22.0。基础测试不需要额外安装 npm 依赖。
 
 ```powershell
 cd app
@@ -44,9 +50,9 @@ node --test "tests/*.test.mjs"
 完整 Windows 启动需要 Node.js 运行程序和 5 个本机程序。源码仓库不存放这些可执行文件。下载同版本的 Windows ZIP 后，推荐使用 PowerShell 7 在仓库根目录运行以下命令。若系统禁止脚本，请按设备管理要求操作，普通试播直接使用完整 Windows ZIP 即可。脚本只从本地校验通过的压缩包补齐所需文件，不会下载或启动程序。
 
 ```powershell
-.\tools\prepare-windows.ps1 -Package .\NightDesk-0.4.1-Windows.zip
+.\tools\prepare-windows.ps1 -Package .\NightDesk-0.4.2-Windows.zip
 ```
 
 程序默认使用本机地址 `http://127.0.0.1:27634/`。进行开发测试时先退出另一份启动器，避免误连正在使用的主控。更多说明见 [程序结构](app/ARCHITECTURE.md) 和 [Node.js 随附许可](app/runtime/LICENSE.txt)。
 
-Windows ZIP 的 SHA-256 为 `d54623d67a2b97ec2e7f99c9c0a1e4198aa0877ef58fa975585be75f38d2bec9`。
+Windows ZIP 的 SHA-256 为 `51c0041e5a48a3ebc1771686b1ea69695d28cd69f003cb898348c8fb6d27d8d7`。

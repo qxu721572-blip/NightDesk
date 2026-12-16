@@ -322,6 +322,14 @@ export function scriptBook(env){
      }
    })
  });
+ function appendReplies(values){
+   if($('lineSaved').textContent==='未保存')throw Error('请先处理话术区未保存的更改。');
+   const lines=[...new Set([...book.lines.answer,...values])];checkLines(lines);
+   if(lines.length===book.lines.answer.length)throw Error('这些回复已在话术库中。');
+   const previous=book.lines.answer;book.lines.answer=lines;
+   try{persist()}catch(e){book.lines.answer=previous;throw e}
+   switchTab('answer')
+ }
  switchTab('rules');refresh();
- return {match,execute,onEvent,tick,refresh,yieldToViewer:()=>cancelEnding('有新互动，本篇不再插播自动话术。'),dispose(){closed=true;halt()}}
+ return {appendReplies,match,execute,onEvent,tick,refresh,yieldToViewer:()=>cancelEnding('有新互动，本篇不再插播自动话术。'),dispose(){closed=true;halt()}}
 }

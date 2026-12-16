@@ -6,7 +6,8 @@ import {createBridge} from './bridge.mjs';
 import {createAssist,PublicError} from './assist.mjs';
 import {roleLibrary} from './roles.mjs';
 import {CHUNK} from './public/rolepack.mjs';
-import {sessionChannel,installedVault,dataFolder} from './session.mjs';
+import {TEXT,isOnline,routeKeys} from './public/routes.mjs';
+import {sessionChannel,installedVault,dataFolder,windowsVault} from './session.mjs';
 import {readFileSync,statSync} from 'node:fs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {dirname,join,resolve} from 'node:path';
@@ -48,7 +49,7 @@ function localClip(i){
   }catch{return null}
 }
 const pages=new Map([['/','index.html'],['/stage','stage.html'],['/remote','remote.html'],['/output','out.html']]);
-for(const file of ['workbench.css','workbench.mjs','shelf.mjs','scripts.mjs','stills.mjs','radio.css','stage.css','app.mjs','core.mjs','sound.mjs','film.mjs','packs.mjs','portrait.mjs','companion.mjs','storage.mjs','providers.mjs','director.mjs','studio.mjs','archive.mjs','stagefeed.mjs','mix.mjs','out.mjs','trial.mjs','operator.mjs','mouth.mjs','onboard.mjs','onboard.css','channels.mjs','rooms.mjs','routes.mjs','wizard.mjs','keys.mjs','alerts.mjs','live.mjs','welcome.mjs','rolepack.mjs','movies.mjs']) pages.set('/'+file,file);
+for(const file of ['assistant-actions.mjs','assistant-panel.mjs','assistant-commands.mjs','assistant-settings.mjs','assistant.css','workbench.css','workbench.mjs','shelf.mjs','scripts.mjs','stills.mjs','radio.css','stage.css','app.mjs','core.mjs','sound.mjs','film.mjs','packs.mjs','portrait.mjs','companion.mjs','storage.mjs','providers.mjs','director.mjs','studio.mjs','archive.mjs','stagefeed.mjs','mix.mjs','out.mjs','trial.mjs','operator.mjs','mouth.mjs','onboard.mjs','onboard.css','channels.mjs','rooms.mjs','routes.mjs','wizard.mjs','keys.mjs','alerts.mjs','live.mjs','welcome.mjs','rolepack.mjs','movies.mjs']) pages.set('/'+file,file);
 const type={'html':'text/html; charset=utf-8','css':'text/css; charset=utf-8','mjs':'text/javascript; charset=utf-8'};
 const secret=()=>randomBytes(24).toString('base64url');
 const clean=(v,n=80)=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,'').slice(0,n):'';
@@ -79,14 +80,14 @@ function choices(src){
  }
  return out
 }
-export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({clock}),art=silvermoon,promptKeys,desktop:device=createDesktop(),roleFolder,roleSample,attention=()=>{}}={}){
+export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({clock}),assistant=createAssist({clock,timeoutMs:45000}),art=silvermoon,promptKeys,desktop:device=createDesktop(),roleFolder,roleSample,attention=()=>{}}={}){
   const movies=roleFolder?roleLibrary(roleFolder,roleSample):null;
   const bridge=createBridge();
   let channel;
   let owner='', operator='', last=0, frame=null, remote='', pin='', expires=0, tries=0, commands=[], serial=0, remoteLast=0, pending=null, menu=choices();
   const desktop=createListener({device,ai,clock,frame:()=>fresh()?frame:null});
   function clearRemote(){remote='';pin='';expires=0;tries=0;commands=[];remoteLast=0}
-  function unclaim(){movies?.clear();desktop.dispose();bridge.interrupt('主控已离开');ai.reset();menu=choices();owner='';operator='';frame=null;pending=null;last=0;clearRemote()}
+  function unclaim(){movies?.clear();desktop.dispose();bridge.interrupt('主控已离开');ai.reset();assistant.reset();menu=choices();owner='';operator='';frame=null;pending=null;last=0;clearRemote()}
   function fresh(){return !!owner && !!frame && clock()-last<=3500}
   const srv=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
@@ -119,7 +120,7 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
         const file=pages.get(path);
         if(file) return send(200,readFileSync(join(HERE,'public',file)),type[file.split('.').pop()]);
         if(path==='/favicon.ico'){res.writeHead(204);return res.end()}
-        if(path==='/api/health')return send(200,{app:'night-desk-radio',local:true,version:2,build:'0.4.1'});
+        if(path==='/api/health')return send(200,{app:'night-desk-radio',local:true,version:2,build:'0.4.2'});
         if(path==='/portrait/lili.png'){const b=art?.();return b?send(200,b,'image/png'):fail(404,'未载入已确认的主持原画')}
         if(path==='/api/view')return send(200,{live:fresh(),frame:fresh()?frame:null});
         const match=/^\/sample\/([0-8])\.wav$/.exec(path);
@@ -132,7 +133,7 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
       const media=path==='/api/bridge/chunk'||operation==='frame'||operation==='read';
       if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!==((media||roleChunk)?'application/octet-stream':'application/json'))return fail(403,'仅接受同源 JSON 指令');
       // Same-origin companion windows do not receive a main-document Referer or operator capability.
-      if((native||role||path==='/api/claim'||path.startsWith('/api/assist/')||path.startsWith('/api/bridge/'))&&
+      if((native||role||path==='/api/claim'||path.startsWith('/api/assistant/')||path.startsWith('/api/assist/')||path.startsWith('/api/bridge/'))&&
          (req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'||
           (native||role||req.headers['sec-fetch-site'])&&req.headers.referer!==origin+'/'))return fail(403,'请使用电脑端主控页');
       if(role&&(!movies||!controller()))return fail(403,'本机视频库仅供原主控操作。');
@@ -183,8 +184,8 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
       if(path==='/api/claim'){
         if(owner && !authorized)return fail(409,'已有主控，请返回原窗口');
         if(!owner||data.fresh){
-          if(owner){movies?.clear();desktop.dispose();bridge.interrupt('主控已切换');ai.reset();clearRemote();frame=null;pending=null}
-          channel??=sessionChannel();ai.restore();
+          if(owner){movies?.clear();desktop.dispose();bridge.interrupt('主控已切换');ai.reset();assistant.reset();clearRemote();frame=null;pending=null}
+          channel??=sessionChannel();ai.restore();assistant.restore();
           owner=secret();operator=secret()
         }
         last=clock();return send(200,{key:owner,operator,spki:channel.publicSpki,videos:!!movies});
@@ -209,7 +210,7 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
         if(['stop','take'].includes(data.action))desktop.stopMedia();
         if(['pause','mute','skip'].includes(data.action))desktop.interrupt();
         if(['stop','take','pause'].includes(data.action))bridge.interrupt('已暂停或接管，本机节目源已断开。');
-        if(['stop','take'].includes(data.action)){commands=[];ai.abortSetup();ai.cancel()}
+        if(['stop','take'].includes(data.action)){commands=[];ai.abortSetup();ai.cancel();assistant.cancel()}
         else if(commands.length>=6||commands.some(x=>x.action==='stop'||x.action==='take'))return fail(429,'上一条控制指令仍在处理');
         commands.push({action:data.action,id:clean(data.id,52),ticket:++serial,at:clock()});
         return send(202,{ticket:serial});
@@ -225,6 +226,50 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
           if(!owner||key!==owner)return fail(403,'主控会话已更换');
           return send(200,result)
         }catch(e){return fail(e instanceof PublicError?e.status:503,e instanceof PublicError?e.message:'编码器不可用，请选择独立节目窗。')}
+      }
+      if(path.startsWith('/api/assistant/')){
+        if(!controller())return fail(403,'助手仅供当前电脑主控使用。');
+        const op=path.slice('/api/assistant/'.length),status=assistant.status(),rev=status.revision;
+        const valid=()=>controller()&&assistant.status().revision===rev;
+        const info=async()=>{
+          const {text,revision,memory}=assistant.status();
+          const options=(await assistant.handle('options',{revision})).text[text.mode]||{};
+          return {text,revision,options,remembered:!!memory.active.text,storage:memory.enabled,error:memory.error}
+        };
+        try{
+          if(op==='status')return send(200,await info());
+          if(req.headers['x-radio-revision']!==String(rev))return fail(409,'助手设置已更改，请重新打开面板。');
+          if(op==='configure'){
+            const {sealed,...settings}=data;
+            const {remember,reuse,...route}=settings;
+            if(!Object.hasOwn(TEXT,route.text)||!isOnline(route.text)||typeof remember!=='boolean'||typeof reuse!=='boolean'||
+              Object.keys(route).some(k=>k!=='text'&&!routeKeys('text').includes(k)))return fail(422,'请选择助手专用的文字服务。');
+            if(reuse&&(sealed||!status.memory.active.text||route.text!==status.text.mode))return fail(409,'请重新填写此服务的助手密钥。');
+            let key;
+            if(!reuse){
+              if(!sealed||Object.keys(sealed).length!==1||!sealed.text)return fail(422,'请在助手设置里填写独立的 API 密钥。');
+              try{key=channel.unlock(sealed,operator,rev,'assistant-config',settings)}
+              catch{return fail(422,'助手密钥未通过本机解密，请重新填写。')}
+            }
+            await assistant.configure({...route,voice:'off',systemVoice:'Serena',remember,allowPaid:true,reuse:reuse?{text:'saved'}:{}},
+              {valid,promptKeys:async()=>key});
+            if(!controller())return fail(403,'主控已切换。');
+            return send(200,await info())
+          }
+          if(op==='forget'){
+            if(data.confirmed!==true)return fail(403,'请确认清除助手配置。');
+            assistant.forget();return send(200,await info())
+          }
+          if(op!=='ask')return fail(404,'未知助手操作。');
+          if(!fresh()||['manual','stopped','error'].includes(frame.phase)||commands.some(c=>['stop','take'].includes(c.action)))
+            return fail(409,'主控未就绪、接管或急停中，请先处理现场。');
+          if(req.headers['x-cost-confirmed']!=='assistant'||req.headers['x-radio-mode']!==status.text.mode)
+            return fail(403,'请确认本次助手 API 请求，可能计费。');
+          res.once('close',()=>{if(!res.writableEnded&&valid()&&typeof data.id==='string')assistant.cancel(data.id)});
+          const plan=await assistant.askAssistant(data);
+          if(!valid())return fail(409,'本次助手会话已结束。');
+          return send(200,{...plan,service:await info()})
+        }catch(e){return fail(e instanceof PublicError?e.status:502,e instanceof PublicError?e.message:'助手请求未完成，未自动重试。')}
       }
       if(path.startsWith('/api/assist/')){
        const op=path.slice('/api/assist/'.length);
@@ -281,7 +326,7 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
         case '/api/revoke':clearRemote();return send(200,{ok:true});
         case '/api/frame':
           if(['stopped','manual','error','ended'].includes(data.frame?.phase)||data.frame?.phase==='paused'&&['story','reply'].includes(frame?.phase))bridge.interrupt('暂停、接管或节目结束，编码已断开。');
-          frame=staged(data.frame);menu=choices(data.menu); last=clock();if(['manual','stopped','error'].includes(frame.phase))ai.abortSetup();if(['manual','ended','stopped','error'].includes(frame.phase)){ai.cancel();desktop.stopMedia()}
+          frame=staged(data.frame);menu=choices(data.menu); last=clock();if(['manual','stopped','error'].includes(frame.phase)){ai.abortSetup();assistant.cancel()}if(['manual','ended','stopped','error'].includes(frame.phase)){ai.cancel();desktop.stopMedia()}
           if(frame.phase==='paused'||frame.muted)desktop.interrupt();
           pending=data.pending?{id:clean(data.pending.id,52),text:clean(data.pending.text,105),ready:!!data.pending.ready}:null;
           commands=commands.filter(x=>x.ticket>num(data.ack,Number.MAX_SAFE_INTEGER)&&clock()-x.at<2200);
@@ -300,12 +345,13 @@ export function launch({ai}={}){
   const requested=Number(process.env.STORY_RADIO_PORT||27634);
   if(!Number.isInteger(requested)||requested<1024||requested>65535)throw Error('本机端口参数不合法');
   const port=requested,url='http://127.0.0.1:'+port+'/';
-  const server=makeServer({ai:ai??createAssist({vault:installedVault()}),roleFolder:join(dataFolder(),'角色视频'),
+  const server=makeServer({ai:ai??createAssist({vault:installedVault()}),
+    assistant:createAssist({vault:windowsVault(join(dataFolder(),'主控助手')),timeoutMs:45000}),roleFolder:join(dataFolder(),'角色视频'),
     attention:()=>{if(process.argv.includes('--managed'))console.log('NIGHTDESK_ATTENTION')},
     roleSample:join(HERE,'..','角色包示例','栖月·窗边夜读.ndrole')});
   server.on('error',err=>{if(err.code==='EADDRINUSE')console.log('NIGHTDESK_BUSY');console.error(err.code==='EADDRINUSE'?'端口已在使用。若已经启动，请返回原窗口；不要重复打开。':'启动失败：'+err.message);process.exitCode=1});
   server.listen(port,'127.0.0.1',()=>{
-    console.log('\n  NightDesk · 夜读电台 · 本机排练 0.4.1   '+url+'\n  未连接视频号，不会推流。关闭此窗口可停止本地服务。\n  同一账户请只开一个主控浏览器。\n');
+    console.log('\n  NightDesk · 夜读电台 · 本机排练 0.4.2   '+url+'\n  未连接视频号，不会推流。关闭此窗口可停止本地服务。\n  同一账户请只开一个主控浏览器。\n');
     if(process.argv.includes('--managed')){
       // Closing the launcher's private pipe ends the loopback service and releases the session.
       const stop=()=>{if(server.listening){server.close();server.closeAllConnections()}};

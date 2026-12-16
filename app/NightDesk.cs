@@ -10,8 +10,8 @@ using System.Reflection;
 using System.Threading;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("NightDesk · 夜读电台")]
-[assembly: AssemblyVersion("0.4.1.0")]
-[assembly: AssemblyFileVersion("0.4.1.0")]
+[assembly: AssemblyVersion("0.4.2.0")]
+[assembly: AssemblyFileVersion("0.4.2.0")]
 
 internal sealed class Station : IDisposable {
     private readonly Process child=new Process();
@@ -24,7 +24,7 @@ internal sealed class Station : IDisposable {
 
     public void Start(int port) {
 #if TOPLEVEL
-        string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"NightDesk-0.4.1","app");
+        string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"NightDesk-0.4.2","app");
 #else
         string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"app");
 #endif
@@ -74,7 +74,7 @@ internal sealed class RadioWindow : Form {
     bool opened;
     public RadioWindow(){
         AutoScaleMode=AutoScaleMode.Dpi;
-        Text="夜读电台  ·  NightDesk  0.4.1";
+        Text="夜读电台  ·  NightDesk  0.4.2";
         BackColor=Color.FromArgb(15,31,43);ForeColor=Color.FromArgb(236,243,239);
         Font=new Font("Microsoft YaHei UI",10);StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new Size(476,236);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
@@ -96,11 +96,11 @@ internal sealed class RadioWindow : Form {
         Shown+=(s,e)=>StartStation();
     }
     void StartStation(){
-        headline.Text="正在准备夜读电台 0.4.1…";
+        headline.Text="正在准备夜读电台 0.4.2…";
         hint.Text="准备好后会自动打开主控。";
         open.Text="打开电台主控";open.Enabled=false;stop.Text="退出电台";
         try{station.Start(27634);timer.Start();}
-        catch(FileNotFoundException){Error("请先完整解压 NightDesk-0.4.1，再双击里面的启动程序。请保留 app 文件夹。");}
+        catch(FileNotFoundException){Error("请先完整解压 NightDesk-0.4.2，再双击里面的启动程序。请保留 app 文件夹。");}
         catch(Exception){Error("请检查解压目录的运行权限，以及 app 文件夹里的运行程序是否完整。");}
     }
     void Error(string text){timer.Stop();open.Enabled=false;headline.Text="未能启动电台";hint.Text=text;stop.Text="关闭";}
@@ -123,14 +123,14 @@ internal sealed class RadioWindow : Form {
     }
     void RefreshState(){
         if(station.Busy){
-            timer.Stop();headline.Text="0.4.1 尚未启动";
+            timer.Stop();headline.Text="0.4.2 尚未启动";
             hint.Text="本机端口正被占用。如果正在直播，请等下播并保存录制。\r\n先在旧版启动窗口点「退出电台」，只关网页不够。\r\n退出后点下方按钮重试。";
-            open.Text="重试启动 0.4.1";open.Enabled=true;stop.Text="关闭";return;
+            open.Text="重试启动 0.4.2";open.Enabled=true;stop.Text="关闭";return;
         }
         if(station.Exited){Error("本机服务已停止。请关闭这个窗口，再重新启动。");return;}
         if(station.TakeAlert())FlashTaskbar();
         if(!station.Ready||opened)return;
-        opened=true;headline.Text="夜读电台 0.4.1 已就绪";open.Enabled=true;
+        opened=true;headline.Text="夜读电台 0.4.2 已就绪";open.Enabled=true;
         hint.Text="使用期间可最小化这个窗口。退出前请先保存录像。\r\n首页点「接入弹幕」并选互动消息区。定时欢迎也在首页。\r\n"+Desk;
         Launch();
     }

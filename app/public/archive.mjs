@@ -1,5 +1,6 @@
 import {library,assemble,putBatch} from './storage.mjs';
-import {parsePack,storyManifest,characters,scenes} from './packs.mjs';
+import {parsePack,storyManifest,characters,scenes,sceneOnly} from './packs.mjs';
+import {sampleId} from './rolepack.mjs';
 import {screen} from './providers.mjs';
 import {openStill,forgetStill,isStill} from './stills.mjs';
 const track=record=>record.kind==='local-story'||record.kind==='background-audio';
@@ -85,7 +86,8 @@ export async function restore(file,{radio,sound,actors,sets,stories,imports,phra
  const newId=(a)=>{requireValue(idOK(a.id)&&!seen.has(a.id),'恢复包有重复或无效编号');seen.add(a.id)};
  for(const raw of p.packs){
    const a=parsePack(raw);requireValue(a.kind==='character'||a.kind==='scene');newId(a);
-   if(used.has(a.id)){requireValue(used.get(a.id).kind===a.kind&&!characters.some(v=>v.id===a.id)&&!scenes.some(v=>v.id===a.id),'内置角色和场景不可替换');continue}
+   requireValue(!characters.some(v=>v.id===a.id)&&!scenes.some(v=>v.id===a.id),'内置角色和场景不可替换');
+   if(used.has(a.id)){requireValue(used.get(a.id).kind===a.kind,'同编号素材类型不一致');continue}
    entries.push(a);(a.kind==='character'?cast:backdrops).push(a)
  }
  const pictures=[];
@@ -109,13 +111,14 @@ export async function restore(file,{radio,sound,actors,sets,stories,imports,phra
    if(raw.kind==='local-story')list.push(entry.story);
    entries.push(entry)
   }else{
-   requireValue(allowed(raw,['kind','id','actor','line','file'])&&(cast.some(a=>a.id===raw.actor)||pictures.some(a=>a.id===raw.actor)||raw.actor==='lili'),'短句缺少所属角色');
+   requireValue(allowed(raw,['kind','id','actor','line','file'])&&(cast.some(a=>a.id===raw.actor)||pictures.some(a=>a.id===raw.actor)||raw.actor===sceneOnly.id||characters.some(a=>a.id===raw.actor)||raw.actor===sampleId),'短句缺少所属角色');
    const {entry,buffer}=await loadPhrase({...raw,file:readAudio(raw.file)},sound);decoded+=bufferSize(buffer);
    buffers.push([entry.id,buffer]);lines.push(entry);entries.push(entry)
   }
   checkDecoded(decoded)
  }
- let actor=cast.find(v=>v.id===p.actor)||pictures.find(v=>v.id===p.actor);
+ let actor=p.actor===sceneOnly.id?sceneOnly:cast.find(v=>v.id===p.actor)||pictures.find(v=>v.id===p.actor);
+ if(!actor&&(p.actor===sampleId||characters.some(a=>a.id===p.actor&&a.id!=='lili')))throw Error('备份使用已移除的内置形象，请在「数字人形象 → 管理」恢复后再导入。');
  if(!actor&&p.actor==='lili'){
    if(!confirm('此备份使用小璃璃，当前电脑没有她的原画。要用晚舟恢复吗？原角色的短句会保留，导入原画后可再切换。'))return false;
    actor=cast.find(v=>v.id==='wanzhou')

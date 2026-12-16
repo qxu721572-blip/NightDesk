@@ -2,7 +2,7 @@
 setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
-title NightDesk 0.4.1
+title NightDesk 0.4.2
 set "NODE_OPTIONS="
 if not exist "runtime\node.exe" (
  echo 请先完整解压压缩包。找不到随附的运行程序。
