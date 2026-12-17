@@ -39,7 +39,7 @@ export async function soak({page,upload,wav,click,wait,calls,faults,shot,seconds
      }
    },1000)
  });
- await paint(['晚安']);await click('choosePanel');await wait('lastRead','已有');await wait('phase','故事播放');
+ await paint(['晚安']);await click('choosePanel');await click('confirmPanel');await wait('lastRead','已有');await wait('phase','故事播放');
  await page.waitForSelector('#preview video[data-slot=story]');
  const start=performance.now(),elapsed=()=>(performance.now()-start)/1000;
  let n=0,reportAt=0,interactAt=4,alertAt=35,alerts=0,jumps=0,samples=0,lastVideoAt=0,lastFrames=0;

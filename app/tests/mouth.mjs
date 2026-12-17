@@ -32,7 +32,8 @@ try{
   const ctx=await browser.newContext({viewport:{width:1340,height:910},locale:'zh-CN',acceptDownloads:true});
   await ctx.route('**/*',route=>{let u=route.request().url();if(u.startsWith(root+'/')||/^(data|blob):/.test(u))return route.continue();failed.push(u.split('/')[0]);return route.abort()});
   ctx.on('page',p=>{p.on('pageerror',e=>errors.push(e.message));p.on('dialog',async d=>{if(/^将把本机导入的录音|^将核对本机素材/.test(d.message()))await d.accept();else{errors.push('unexpected prompt');await d.dismiss()}})});
-  const page=await ctx.newPage();page.setDefaultTimeout(13500);await page.goto(root);await page.waitForFunction(()=>document.getElementById('phase').textContent==='先选一个故事');return page
+  const page=await ctx.newPage();page.setDefaultTimeout(13500);await page.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
+  await page.goto(root);await page.waitForFunction(()=>document.getElementById('phase').textContent==='先选一个故事');return page
  };
  const page=await create();const click=id=>page.locator('#'+id).click(),tab=async(t,p=page)=>{if(!await p.locator('#moreDesk').evaluate(n=>n.open))await p.click('#moreDesk summary');await p.locator('[data-tab="'+t+'"]').click()};
  const wait=(id,t,p=page)=>p.waitForFunction(([id,t])=>document.getElementById(id).textContent.includes(t),[id,t],{timeout:16000});

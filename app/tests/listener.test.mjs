@@ -32,6 +32,21 @@ function desk(reply='愿你今晚听得安心。',onText){
  const answer=(row,id='one')=>handle('answer',{ticket:row.ticket,id});
  return {ai,view,speech,calls,read,start,answer,handle,advance:()=>now+=61000,stop:()=>handle('stopReader',{})}
 }
+test('live · a change of OCR engine starts a silent screen and keeps the same online allowance',async()=>{
+ const ai=createAssist({config:conf,getKey:key,transport:()=>assert.fail('unexpected online call')});
+ const device={handle:(op,data)=>op==='read'?data:{ok:true},dispose(){}};
+ const reader=createListener({device,ai,clock:()=>1000,frame:()=>({phase:'story',title:'月夜',actor:{id:'wanzhou'}})});
+ await reader.handle('startReader',permit);
+ const screen=(engine,messages)=>reader.handle('read',{engine,messages,lines:messages.length,gifts:[{name:'玫瑰',count:1}]});
+ await screen('PP-OCRv6',['晚上好']);
+ for(let i=0;i<3;i++)assert((await reader.handle('read',{engine:'PP-OCRv6',slow:true,ms:727})).slow);
+ const before=await screen('Windows',['晚上好','你是机器人吗']);
+ assert(before.first);assert.equal(before.remaining,1);assert.equal(before.gifts.length,0);
+ assert(before.rows.every(row=>!row.ticket));
+ const fresh=await screen('Windows',['晚上好','你是机器人吗','想听雨声']);
+ assert(!fresh.first);assert.equal(fresh.rows.length,1);assert(fresh.rows[0].ticket);
+ assert.equal(fresh.remaining,1);reader.dispose()
+});
 test('live · all initial rows visible, exact once priority selection, no calls when using local voice even with keys',async()=>{
  const d=desk();
  await d.start({mode:'local'});

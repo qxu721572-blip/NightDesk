@@ -1,10 +1,40 @@
 import {sealFields} from './keys.mjs';
 import {call} from './portrait.mjs';
-import {canned,reviewable} from './providers.mjs';
+import {canned,reviewable,helloLine} from './providers.mjs';
 import {PROBE_LINE,PROBE_TOPIC,titleOf} from './routes.mjs';
 // A draft is scoped to one owner, character, clip boundary and comment. Never publish it before play().
 export class Director{
- constructor({radio,sound,changed,notify,auth}){Object.assign(this,{radio,sound,changed,notify,auth});this.status=null;this.job=null;this.liveAudio=null;this.seq=0;this.fault='';this.last='';this.voiceChoice='fixture-a'}
+ windowsAllowed=true;
+ get bankName(){return this.bank?.actors.includes(this.radio.actor.id)?this.bank.name:''}
+ get canSpeak(){return !!this.bankName||this.windowsAllowed}
+ get recordingNames(){return !!this.bankName&&this.bank.names>0}
+ hasRecording(line){return !!this.bankName&&this.bank.lines.includes(line)}
+ get example(){return this.bank?.lines.includes(helloLine)?helloLine:this.bank?.lines.find(line=>!this.bank.greetings.includes(line))}
+ previewing=false;
+ async previewRecording(line=this.example){
+   const {radio:r,sound}=this,actor=r.actor;
+   const available=()=>actor===r.actor&&['idle','paused'].includes(r.phase)&&!r.muted&&!r.canSkip;
+   if(this.previewing||!available()||!this.hasRecording(line))return;
+   this.previewing=true;
+   try{
+     await sound.unlock();
+     const result=await this.recording(line);
+     const buffer=await sound.decode(Uint8Array.from(atob(result.audio),c=>c.charCodeAt(0)).buffer);
+     if(!available())return;
+     sound.buffers.set('bank-preview',buffer);
+     try{sound.preview('bank-preview')}finally{sound.buffers.delete('bank-preview')}
+     this.notify('本机试听 · '+line)
+   }finally{this.previewing=false}
+ }
+ requireLocal(line){
+   if(this.hasRecording(line))return;
+   if(this.bankName&&!this.windowsAllowed)throw Error('语音包没有这句录音，已跳过，不切换音色。');
+   this.requireWindows()
+ }
+ requireWindows(){
+  if(!this.windowsAllowed)throw Error('慧慧已关闭。请用录音，或在「话术与规则」允许 Windows 慧慧。')
+ }
+ constructor({radio,sound,changed,notify,auth,bank,bankError}){Object.assign(this,{radio,sound,changed,notify,auth,bank,bankError});this.status=null;this.job=null;this.liveAudio=null;this.seq=0;this.fault='';this.last='';this.voiceChoice='fixture-a'}
  async refresh(){
   const rev=++this.seq;
   try{
@@ -13,6 +43,8 @@ export class Director{
   this.changed()
  }
  async ask(op,data,signal,charged='',fields){
+  if(op==='trial'||op==='voice'&&this.status?.voice?.mode==='windows'||
+    (op==='configure'||op==='mode')&&data.voice==='windows'&&data.keepRoute!=='voice')this.requireWindows();
   const timeout=AbortSignal.timeout(op==='status'?2500:op==='configure'||op==='voices'?259000:13500),{owner,operator,spki}=this.auth();
   const revision=this.status?.revision||0;
   if(fields&&Object.keys(fields).length)data=await sealFields(fields,spki,operator,revision,op,data);
@@ -68,7 +100,10 @@ export class Director{
   })
  }
  get candidate(){const j=this.job;return j?.phase==='review'&&this.status?.voice?.mode==='local'&&this.localVoice(j)&&!this.block?.()?j.group:null}
- localVoice(j){const c=canned[j.fixture];return !!(c&&c.text===j.group.line&&this.sound.length(c.key)>0)}
+ localVoice(j){
+   if(this.bankName)return this.hasRecording(j.group.line);
+   const c=canned[j.fixture];return !!(c&&c.text===j.group.line&&this.sound.length(c.key)>0)
+ }
  valid(j){
    const r=this.radio;
    return !!j&&j===this.job&&!j.abort.signal.aborted&&r.groups.includes(j.group)&&r.actor.id===j.actor&&r.story.id===j.story&&
@@ -140,18 +175,27 @@ export class Director{
   if(remote&&this.candidate!==g)return;
   const blocked=this.block?.();if(blocked)throw Error(blocked);
   if(r.providers.failVoice)throw Error('语音故障模拟中，已阻止请求');
-  if(this.configuring||!this.status?.voice?.enabled||this.status.voice.online&&!(await this.payment('voice'))||!this.valid(j)||r.providers.failVoice)return;
+  const recorded=this.hasRecording(g.line);
+  if(this.configuring||!recorded&&(!this.status?.voice?.enabled||this.status.voice.online&&!(await this.payment('voice')))||!this.valid(j)||r.providers.failVoice)return;
+  j.windows=!recorded&&this.status.voice.mode==='windows';
+  if(j.windows)this.requireWindows();
   j.phase='synthesizing';g.reason='已确认，准备语音';r.tell('ASSIST_CONFIRM');
   try{
-    const answer=await this.ask('voice',{id:j.id,ticket:j.ticket,confirmed:true},j.abort.signal,this.status.voice.online&&!remote?'voice':'');
+    let answer;
+    if(recorded){
+      // Close the draft without invoking a configured (possibly paid) voice provider.
+      await this.ask('cancel',{id:j.id},j.abort.signal);
+      if(!this.valid(j))return;
+      answer={id:j.id,line:g.line,...await this.recording(g.line,j.abort.signal)}
+    }else answer=await this.ask('voice',{id:j.id,ticket:j.ticket,confirmed:true},j.abort.signal,this.status.voice.online&&!remote?'voice':'');
     if(!this.valid(j))return;
     if(answer.id!==j.id||answer.line!==g.line)throw Error('语音与已确认文字不一致');
     await this.installVoice(j,answer)
   }catch(e){this.failure(j,e)}finally{this.refresh()}
  }
- async automatic(g,ask){
+ async automatic(g,ask,windows=false){
    const r=this.radio;
-   const j={actor:r.actor.id,story:r.story.id,id:crypto.randomUUID(),automatic:true,phase:'synthesizing',abort:new AbortController(),group:g};
+   const j={actor:r.actor.id,story:r.story.id,id:crypto.randomUUID(),automatic:true,windows,phase:'synthesizing',abort:new AbortController(),group:g};
    this.job=j;r.waiting=g;this.last='';
    Object.assign(g,{automatic:true,line:'',reason:'已选中，正在准备回应'});
    r.tell('AUTO_SELECTED');
@@ -173,7 +217,7 @@ export class Director{
     if(answer.kind==='fixture'){
      key=answer.key;if(key!==canned[j.fixture]?.key||!this.localVoice(j))throw Error('本地没有匹配的已确认试音');
      clip={key,start:0,duration:this.sound.length(key),speed:r.actor.speed};label='本地合成回复试音'
-    }else if(answer.kind==='audio'||answer.kind==='windows'){
+    }else if(answer.kind==='recording'||answer.kind==='audio'||answer.kind==='windows'){
      if(typeof answer.audio!=='string'||answer.audio.length>650000)throw Error('无效或过长的语音');
      const bytes=Uint8Array.from(atob(answer.audio),c=>c.charCodeAt(0));
      const decoded=await this.sound.decode(bytes.buffer);if(!this.valid(j))return;
@@ -182,8 +226,9 @@ export class Director{
      clip={key,start:0,duration:decoded.duration,speed:1};label=answer.kind==='windows'?'Windows 本地合成 · 已确认':this.status?.test?'合成协议测试 · 本地假上游':'AI 合成回复 · 已确认'
     }else throw Error('语音协议不支持');
     if(!this.valid(j))return;
-    if(j.automatic)label=answer.kind==='windows'?'自动回应 · 本机合成':'自动回应 · AI 合成';
-    this.job=null;r.waiting=null;Object.assign(g,{ready:true,clip,label,reason:j.automatic?'自动回应 · 等待段末':'已确认 · 等待本段停顿',status:answer.kind==='fixture'?'合成试音回应':'AI 合成回应'});
+    if(j.automatic)label=g.model?'本机 Qwen · 本机配音':answer.kind==='windows'?'自动回应 · 本机合成':'自动回应 · AI 合成';
+    if(answer.kind==='recording')label=this.bankName+' · 本机录音';
+    this.job=null;r.waiting=null;Object.assign(g,{ready:true,clip,label,windows:answer.kind==='windows',reason:j.automatic?'自动回应 · 等待段末':'已确认 · 等待本段停顿',status:answer.kind==='recording'?'本机录音回应':answer.kind==='fixture'?'合成试音回应':'AI 合成回应'});
     if(!r.approve(g.id)){
      if(this.liveAudio===key){this.sound.buffers.delete(key);this.liveAudio=null}
      g.ready=false;g.done=true;g.reason='已过期，本条未播';r.tell('ASSIST_STALE')
@@ -194,7 +239,9 @@ export class Director{
   const duration=this.sound.length(p.key);if(!(duration>0&&duration<=10))throw Error('请准备十秒内的原声短句');
   if(p.actor!==r.actor.id)throw Error('这条预录不属于当前角色');
   r.pending={id:'rec'+(++r.revision),actor:p.actor,line:p.line,action:'nod',since:r.now(),recorded:true,ready:true,
-     script:p.script,atEnd:p.atEnd,welcome:!!p.welcome,status:p.script?'话术插播':p.welcome?'定时欢迎':'预录短句',label:p.script?'话术 · 本机语音':p.welcome?(p.original?'欢迎语 · 预录原声':'欢迎语 · 本机合成'):'预录短句 · 直接播放',clip:{key:p.key,duration,start:0,speed:1}};
+     script:p.script,atEnd:p.atEnd,welcome:!!p.welcome,occasion:p.occasion,windows:!!p.windows,
+     status:p.script?'话术插播':p.occasion==='idle'?'空闲闲聊':p.occasion==='entry'?'进场欢迎':p.welcome?'定时欢迎':'预录短句',
+     label:p.original&&this.bankName&&!p.windows?this.bankName+' · 本机录音':p.script?'话术 · 本机语音':p.occasion==='idle'?'闲聊 · 本机合成':p.welcome?(p.original?'欢迎语 · 预录原声':'欢迎语 · 本机合成'):'预录短句 · 直接播放',clip:{key:p.key,duration,start:0,speed:1}};
   r.tell(p.welcome?'WELCOME_ARM':'RECORDED_ARM')
  }
 }

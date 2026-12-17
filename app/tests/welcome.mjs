@@ -38,6 +38,9 @@ const full=process.argv.includes('--full-minute');
 let p;
 try{
  await context.addInitScript(()=>{
+   if(location.protocol==='http:'){
+     localStorage.setItem('nightdesk-view-05','pro');localStorage.setItem('nightdesk-chat-taught-05','yes')
+   }
    const c=document.createElement('canvas'),g=c.getContext('2d');
    c.width=450;c.height=396;
    window.panel=(lines=[])=>{
@@ -92,7 +95,7 @@ try{
  await wait(p,'welcomeNow','试听一句');await click('welcomeNow');await wait(p,'toast','正在本机试听');
  assert.deepEqual(sent,[greetings[0]]);sent.length=0;
  assert(!/WELCOME_ARM/.test(await p.textContent('#events')));
- await click('choosePanel');await wait(p,'play','暂停');await wait(p,'lastRead','还没有读到');
+ await click('choosePanel');await click('confirmPanel');await wait(p,'play','暂停');await wait(p,'lastRead','还没有读到');
  assert.equal(await p.evaluate(()=>window.picks),1);
  await click('welcomeNow');await wait(p,'welcomeStatus','等下个停顿');
  assert.deepEqual(sent,[greetings[0]]);

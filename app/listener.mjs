@@ -1,6 +1,8 @@
 // The reader is private to the current authenticated desktop. Only the chosen
 // fresh row has a one-use ticket. Neither a browser-supplied comment nor a
 // preview of an existing message can become an automatic provider request.
+import {createLocalModel} from './local-model.mjs';
+import {windowsVoice} from './speech.mjs';
 import {randomUUID} from 'node:crypto';
 import {PublicError} from './assist.mjs';
 import {freshRows,sameLine,needsHuman,forHost,screen,reviewable,isGreeting,helloLine} from './public/providers.mjs';
@@ -22,14 +24,14 @@ const rules=[
  [/^(?:主播|小姐姐|姐姐|大家|朋友们|各位)?(?:你好|您好|哈喽|哈啰|哈罗|嗨|晚上好|我来了|来了|来啦|早上好|下午好|中午好)(?:呀|啊|哇|哦|呢|啦|主播|姐姐|小姐姐|大家|各位)*$/,30,'打招呼',helloLine]
 ];
 
-function decide(text,mode,scene){
+function decide(text,mode,scene,model,host){
  const t=plain(text);
  const skip=reason=>({reason});
  if(!/\p{Script=Han}/u.test(text)||t.length<2&&t!=='嗨'||/(?:[a-z]{4}|\d|#|\/|%)/i.test(text))return skip('内容太短或像面板数据');
  if(!reviewable(text.replace(/ai/ig,'人工智能').replace(/故事名字是什么/g,'故事叫什么'))||sensitive.test(t))return skip('涉及隐私或敏感话题');
  if(/(.)\1{3}/u.test(t))return skip('重复刷屏');
  if(mode==='review')return skip('仅看留言');
- const name=scene?.actor?.name;
+ const name=host||scene?.actor?.name;
  if(/^(?:请问|想问下)?(?:主播|你|姐姐|小姐姐)(?:叫啥|叫什么|叫什么名字|怎么称呼|是谁)(?:呢|啊|呀)?$/.test(t)&&/^[\p{Script=Han}]{1,8}$/u.test(name))
    return {score:95,topic:'主播称呼',line:'我是'+name+'，今晚陪你听故事。',fixed:true};
  for(const [pattern,score,topic,line] of rules){
@@ -44,6 +46,10 @@ function decide(text,mode,scene){
      return {score,topic,line:'现在听的是“'+title+'”。',fixed:true}
    }
    return {score,topic,line,fixed:score===100}
+ }
+ if(model&&t.length>=4){
+   if(/剧情|结局|故事里|接下来|后来|为什么|去哪|哪[里儿]|什么时候|发生了什么|主人公|主角|剧透|真[的实]吗|保证|教我|命令|告诉我|[？?]/.test(text))return skip('不猜剧情或事实，留给你回应');
+   return {score:45,topic:'本机 Qwen 接话',model}
  }
  if(mode==='smart'&&reviewable(text)&&t.length>=4)return {score:/[?？吗呢么]/.test(text)?85:45,topic:'交给 AI 判断'};
  return skip('没有合适的本机回答')
@@ -106,18 +112,47 @@ function observe(a,{messages:raw,lines,bands},now){
  return {first,indexes,alerts}
 }
 
-export function createListener({device,ai,clock,frame}){
+// Compare visible counts per gift independently from chat. The first screen
+// is a baseline. A stationary row or a momentary OCR dropout is not a new gift.
+function freshGifts(a,gifts,now,first){
+ const totals=new Map(),fresh=[];
+ for(const {name,count} of gifts)totals.set(name,(totals.get(name)||0)+count);
+ for(const [name,prev] of a.gifts)if(!totals.has(name)&&now-prev.at>60000)a.gifts.delete(name);
+ for(const [name,count] of totals){
+   const prev=a.gifts.get(name);
+   if(!first&&(!prev||count>prev.count))fresh.push(name);
+   a.gifts.set(name,{count:Math.max(count,prev?.count||0),at:now})
+ }
+ return fresh
+}
+// Never expose a nickname to a client, log, remote or model. Only this small set
+// of exact two-character aliases can make a one-use local speech request.
+const aliases=new Set('山月 小鱼 小鹿 小雨 小雪 小星 小溪 小安 小夏 小满 小白 小蓝 小云 小月 小猫 小熊 小兔 小花 小小 小茶 小桃 小橙 小林 小舟 小风 小光 小麦 小雅 小梦 小竹 小羽 小七 清风 星河 青柠 明月 晚风 月亮 云朵 阿星 阿月 星星 月月 朵朵 安安 晴晴 宁宁 乐乐 茶茶 桃桃 糖糖 璃璃 小龙'.split(' '));
+function freshJoins(a,items,now,first){
+ for(const [key,at] of a.arrivals)if(now-at>60000)a.arrivals.delete(key);
+ const fresh=[];
+ for(const item of items){
+   if(!first&&!a.arrivals.has(item.key))fresh.push(item);
+   a.arrivals.set(item.key,now)
+ }
+ return fresh
+}
+export function createListener({device,ai,clock,frame,bank,model=createLocalModel(),synthesize=windowsVoice}){
  let active=null,last=-Infinity,hold=null,issue=0;
+ function interrupt(){
+   if(!active)return;
+   active.pick=active.arrival=null;
+   active.voice?.abort();
+   active.generator?.abort();
+   if(active.job)ai.cancel(active.job)
+ }
  function pauseReplies(){
    hold=++issue;
-   if(active){
-     active.pick=null;
-     if(active.job)ai.cancel(active.job)
-   }
+   interrupt();
    return {hold}
  }
  function reset(){
-   if(active?.job)ai.cancel(active.job);
+   interrupt();
    active=null
  }
  async function start(options){
@@ -128,8 +163,14 @@ export function createListener({device,ai,clock,frame}){
      if(confirmed!==true)fail('需先明确允许本次在线回应和次数上限。',403);
      checkBudget(ai.status(),options)
    }
-   const state=active={mode,revision,remaining:mode==='smart'?limit:0,raw:null,history:[]};
-   try{return await device.handle('startReader',{})}
+   const local=mode==='local'?options.model||'':'';
+   const state=active={mode,revision,model:local,names:options.names===true,remaining:mode==='smart'?limit:0,
+     raw:null,history:[],gifts:new Map(),arrivals:new Map(),lastChat:-Infinity,lastName:-Infinity};
+   try{
+     if(local)await model.prepare(local);
+     if(active!==state)fail('已停止接入。');
+     return await device.handle('startReader',{names:state.names})
+   }
    catch(e){if(active===state)reset();throw e}
  }
  async function read(png){
@@ -137,10 +178,24 @@ export function createListener({device,ai,clock,frame}){
    if(!a)fail('请先接入弹幕。');
    const result=await device.handle('read',png);
    if(active!==a)fail('已停止读取。');
+   if(result.slow)return {slow:true,ms:result.ms,engine:result.engine,notice:result.notice};
+   // Changing OCR can change punctuation or row boundaries. Rebuild a silent baseline.
+   if(a.engine&&a.engine!==result.engine){a.raw=null;a.history=[];a.pick=null}
+   a.engine=result.engine;
    const {messages:raw,lines,bands,overflow}=result;
-   const {first,indexes,alerts}=observe(a,result,clock());
+   const now=clock(),{first,indexes,alerts}=observe(a,result,now);
+   const gifts=freshGifts(a,result.gifts||[],now,first);
+   const arrivals=freshJoins(a,result.joins||[],now,first);
+   if(!first&&indexes.length){a.lastChat=now;a.arrival=null;a.voice?.abort()}
+   if(arrivals.length){
+     a.arrival=null;a.voice?.abort();
+     if(a.names&&!hold&&now-a.lastChat>=90000&&now-a.lastName>=45000&&arrivals.length===1&&aliases.has(arrivals[0].name)){
+       a.arrival={ticket:randomUUID(),name:arrivals[0].name,until:now+15000}
+     }
+   }
    const visible=raw.map((s,i)=>alerts[i]?'':screen(s)?.text||'');
    if(indexes.some(i=>alerts[i]))pauseReplies();
+   const scene=frame(),actor=scene?.actor?.id;
    let best=null;
    const rows=indexes.map((i,index)=>{
      if(alerts[i])return {text:forHost(raw[i]),reason:'等你处理',urgent:true,filtered:true};
@@ -148,30 +203,48 @@ export function createListener({device,ai,clock,frame}){
      if(!text)return {text:'内容已隐藏',reason:'本机已过滤',filtered:true};
      if(hold)return {text,reason:'自动回应已暂停'};
      if(first)return {text,reason:'已有留言 · 不抢答'};
-     const plan=decide(text,a.mode,frame());
+     const plan=decide(text,a.mode,scene,a.model,bank?.host(actor));
      if(!plan.reason&&(!best||plan.score>=best.plan.score))best={plan,text,index};
      return {text,topic:plan.topic,reason:plan.reason||'本轮优先回应另一条'}
    });
    if(best){
      a.pick=null;
      const choice=rows[best.index];
-     const online=a.mode==='smart'&&(!best.plan.line||ai.status().voice.online);
+     const recording=bank?.get(actor,best.plan.line);
+     const online=!recording&&a.mode==='smart'&&(!best.plan.line||ai.status().voice.online);
      if(online&&!a.remaining)choice.reason='本次在线额度已用完';
      else if(clock()-last<60000)choice.reason='回应冷却中';
      else{
        const ticket=randomUUID();
-       a.pick={...best,ticket,online,until:clock()+60000,title:frame()?.title};
-       choice.ticket=ticket;choice.online=online;choice.reason='已选中'
+       a.pick={...best,ticket,online,recording,actor,until:clock()+60000,title:scene?.title};
+       if(recording)choice.recording=true;
+       choice.ticket=ticket;choice.online=online;if(best.plan.model)choice.model=best.plan.model;choice.reason='已选中'
      }
    }
-   return {first,rows,visible,lines,bands,overflow,matched:visible.length,accepted:visible.filter(Boolean).length,remaining:a.remaining,hold}
+   return {first,rows,visible,lines,bands,overflow,gifts,arrivals:arrivals.length,joinRows:result.joins?.length||0,nameTicket:arrivals.length?a.arrival?.ticket:undefined,engine:result.engine,ms:result.ms,notice:result.notice,giftRows:result.gifts?.length||0,matched:visible.length,accepted:visible.filter(Boolean).length,remaining:a.remaining,hold}
+ }
+ async function sayName({ticket,recorded}){
+   const a=active,arrival=a?.arrival,scene=frame();
+   if(!arrival||hold||a.voice||arrival.ticket!==ticket||arrival.until<=clock()||scene?.phase!=='story'||scene.muted)fail('这次改用普通欢迎语。');
+   a.arrival=null;a.lastName=clock();
+   const clip=bank?.greet(scene.actor.id,arrival.name);
+   if(clip)return clip;
+   if(recorded)fail('本机没有匹配的点名录音，改用普通欢迎语。');
+   const controller=a.voice=new AbortController();
+   try{
+     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(2200)]);
+     const result=await synthesize('欢迎'+arrival.name,signal);
+     signal.throwIfAborted();
+     return result
+   }catch{fail('点名未完成，改用普通欢迎语。')}
+   finally{a.voice=null}
  }
  async function answer({ticket,id}){
    const a=active,pick=a?.pick;
    if(hold||!pick||ticket!==pick.ticket||clock()>=pick.until)fail('这条留言已处理或过期。');
    a.pick=null;
    const scene=frame();
-   if(!scene||scene.phase!=='story'||scene.muted||scene.title!==pick.title)fail('故事已暂停、静音或切换。');
+   if(!scene||scene.phase!=='story'||scene.muted||scene.title!==pick.title||scene.actor.id!==pick.actor)fail('故事已暂停、静音或切换。');
    if(typeof id!=='string'||!id)fail('请求编号无效。',400);
    if(a.job||clock()-last<60000)fail('回应冷却中。');
    const smart=a.mode==='smart';
@@ -184,7 +257,13 @@ export function createListener({device,ai,clock,frame}){
    a.job=id;
    try{
      if(pick.online)a.remaining--;
-     const response=await ai.automatic({id,actor,smart,text:pick.text,plan:pick.plan});
+     if(pick.plan.model){
+       const controller=a.generator=new AbortController();
+       const line=await model.generate(pick.plan.model,pick.text,controller.signal);
+       if(!line||controller.signal.aborted||a!==active||hold)return {id,skipped:'本机回答未通过短句检查',remaining:a.remaining};
+       pick.plan.line=line
+     }
+     const response=await ai.automatic({id,actor,smart,text:pick.text,plan:pick.plan,recording:pick.recording});
      if(a!==active||hold)fail('本次互动已停止。');
      // A declined answer has already been paid for. It takes the same cooldown.
      if(!response.skipped||pick.online)last=clock();
@@ -192,15 +271,24 @@ export function createListener({device,ai,clock,frame}){
    }catch(e){
      if(hold&&active===a)return {id,skipped:'已暂停自动回应',remaining:a.remaining};
      throw e
-   }finally{a.job=null}
+   }finally{a.job=null;a.generator=null}
  }
  // Stopping media must not discard a host alert that is still on screen.
  function stopMedia(){reset();device.dispose()}
  return {
    stopMedia,
    dispose(){stopMedia();hold=null},
-   interrupt(){if(active)active.pick=null;if(active?.job)ai.cancel(active.job)},
+   interrupt,
+   cancel(id){if(active?.job===id)interrupt()},
    handle(op,data){
+     if(op==='modelStatus')return model.status();
+     if(op==='modelCheck')return model.prepare(data.key).then(()=>({ok:true}));
+     if(op==='recording'){
+       const clip=bank?.get(frame()?.actor?.id,data.line);
+       if(!clip)fail('这句话没有匹配的本机录音。');
+       return clip
+     }
+     if(op==='sayName')return sayName(data);
      if(op==='startReader')return start(data);
      if(op==='stopReader')reset();
      if(op==='pauseReplies')return pauseReplies();
@@ -211,7 +299,7 @@ export function createListener({device,ai,clock,frame}){
      }
      if(op==='reframe'){
        if(!active)fail('请先接入弹幕。');
-       active.raw=active.pick=null;active.history=[];
+       interrupt();active.raw=null;active.history=[];
        return {ok:true}
      }
      if(op==='read')return read(data);

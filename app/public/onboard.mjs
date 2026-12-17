@@ -25,6 +25,8 @@ export function onboard({radio:r,director:d,sound,studio,bind,relay,notify,chang
      if(p.verified==='failed')return '上次请求失败，请查看下方提示';
      return '已设置，未实际连通'
    }
+   if(k==='voice'&&d.bankName)return d.bankName+' · 固定短句用本机录音';
+   if(k==='voice'&&!d.windowsAllowed&&!p.online)return '慧慧已关闭 · 本机仅播录音';
    if(p.mode==='windows')return p.verified==='ok'?'已在本机合成':p.verified==='unavailable'?'不可用，改用预录短句':'本机未实测';
    if(k==='voice'){
      const fixture=r.actor.id==='lili'?d.voiceChoice:r.actor.voice;
@@ -42,11 +44,12 @@ export function onboard({radio:r,director:d,sound,studio,bind,relay,notify,chang
    const title=need?(trial.active?'正在本机准备':trial.problem?'示例暂不可用':'先选一个故事'):r.snapshot().status;
    put('phase',title+(r.muted?' · 已静音':''));
    $('firstLine').hidden=!need||!onSample;
-   put('firstLine',trial.problem?'可导入你的原声，不需要在线账号。':'点「准备免费示例」在本机生成故事，或导入原声视频、录音。');
+   const preview=d.bankName&&d.example&&!d.windowsAllowed;
+   put('firstLine',preview?'可先试听'+d.bankName+'的接话，再导入故事录音。':trial.problem?'可导入你的原声，不需要在线账号。':'点「准备免费示例」在本机生成故事，或导入原声视频、录音。');
    $('timeline').hidden=need;$('play').hidden=need;
    $('quickLocal').hidden=!need||!onSample||locked;
-   $('quickLocal').disabled=blocked||!valid||!ready()||r.canSkip;
-   put('quickLocal',quick||trial.active?'正在准备…':trial.problem?'重试免费示例':'准备免费示例');
+   $('quickLocal').disabled=(!d.windowsAllowed&&!preview)||blocked||!valid||!ready()||r.canSkip||!!preview&&(d.previewing||r.muted);
+   put('quickLocal',preview?'试听'+d.bankName:!d.windowsAllowed?'慧慧已关，导入录音':quick||trial.active?'正在准备…':trial.problem?'重试免费示例':'准备免费示例');
    put('play',active?'暂停':halt?'解除急停':r.phase==='ended'?'重新排练':r.phase==='manual'?'关麦并继续':r.phase==='idle'||r.part===0&&!r.offset?'开始排练':'继续排练');
    $('pickStory').hidden=active||locked||r.canSkip;
    $('pickStory').disabled=blocked;
@@ -54,8 +57,8 @@ export function onboard({radio:r,director:d,sound,studio,bind,relay,notify,chang
    $('take').hidden=need||locked||!has;
    $('skip').hidden=!r.canSkip;
    $('demoBox').hidden=!trial.active&&(!trial.problem||has);
-   if(need)put('callout',r.story.source==='missing'?'录音待补。导入原录音和对应编排，或在「备份与恢复」中打开完整备份。':r.problem||(!relay()?'本机服务已断开，请检查启动窗口。':trial.problem||!onSample?'':''));
-   else if(r.phase==='idle'&&!r.canSkip&&!r.problem)put('callout',onSample?'示例已就绪。点「开始排练」就能听到故事。':r.story.source==='film'?'原片已就绪，插话时切到角色。':'录音已就绪，直接播放原声。');
+   if(need)put('callout',!r.queue.length?'节目单为空。拖入录音，或在素材库选用故事。':r.story.source==='missing'?'录音待补。导入原录音和对应编排，或在「备份与恢复」中打开完整备份。':r.problem||(!relay()?'本机服务已断开，请检查启动窗口。':trial.problem||!onSample?'':''));
+   else if(r.phase==='idle'&&!r.canSkip&&!r.problem)put('callout',onSample?'示例已就绪。点「开始排练」就能听到故事。':r.story.source==='film'?(r.actor.id==='nd-backdrop'?'纯景电台 · 只播放视频的声音。':'原片已就绪，插话时切到角色。'):'录音已就绪，直接播放原声。');
    else if(r.phase==='paused'&&!r.canSkip&&!r.problem)put('callout','已暂停，保留当前位置。');
    else if(r.phase==='manual')put('callout',sound.mix.input?'你的麦克风正在送出。继续排练会先关麦。':'真人接管中。麦克风尚未开启。');
    else if(halt)put('callout','声音已停。点「解除急停」后仍需手动继续。');
@@ -65,7 +68,7 @@ export function onboard({radio:r,director:d,sound,studio,bind,relay,notify,chang
      const p=s[k],cloud=p.online,cost=cloud?' · '+p.attempted+'/'+p.budget+' 次':p.mode==='off'?'':' · 免费';
      const label=p.mode==='off'?'已关闭':cloud?p.provider+(p.host?' · '+p.host:'')+(p.voiceName?' · '+(p.mode==='bailian'?ALI_VOICES[p.voiceName]:p.voiceName):''):
         p.mode==='windows'?'Windows 慧慧':k==='text'?'本机规则':'本机样例';
-     put(k+'Headline',(k==='text'?'文字中控':'回复语音')+' · '+label);
+     put(k+'Headline',(k==='text'?'文字中控':'回复语音')+' · '+(k==='voice'&&!cloud&&d.bankName?d.bankName+'录音':label));
      put(k+'Brief',state(k)+cost+(cloud?(s.memory?.active[k]?' · 本机已记住':' · 仅本次'):''));
      $(k+'Headline').title=cloud?p.model+(p.mode==='bailian'?p.dedicated?' · 北京专属地址':' · 北京默认地址':''):'';
      $(k+'Brief').classList.toggle('warn',p.verified==='failed'||p.mode==='windows'&&p.verified==='unavailable')
@@ -241,6 +244,7 @@ export function onboard({radio:r,director:d,sound,studio,bind,relay,notify,chang
  }
  bind('quickLocal',async()=>{
    if($('quickLocal').disabled||quick||session)return;
+   if(d.bankName&&!d.windowsAllowed)return d.previewRecording();
    const autoRoute=d.status?.revision===1&&d.status.text.mode==='local'&&d.status.voice.mode==='local';
    quick=true;update();
    try{

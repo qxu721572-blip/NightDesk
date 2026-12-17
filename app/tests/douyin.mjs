@@ -1,6 +1,8 @@
 // Windows & Chromium integration: simulate only the OS selection dialog and
 // its chosen content. The reader, microphone restrictions, local speech,
 // app, queue and segment scheduling run unchanged. No live account is used.
+import {requireTestDesktop} from './private-window.mjs';
+if(process.argv.includes('--show-window'))requireTestDesktop();
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {createDesktop} from '../desktop.mjs';
@@ -52,6 +54,9 @@ let p;
 try{
  const fixture=process.env.STORY_READER_FIXTURE?await readFile(process.env.STORY_READER_FIXTURE,'base64'):'';
  await context.addInitScript(value=>{
+   if(location.protocol==='http:'){
+     localStorage.setItem('nightdesk-view-05','pro');localStorage.setItem('nightdesk-chat-taught-05','yes')
+   }
    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),img=new Image();
    canvas.width=494;canvas.height=574;
    function clear(){ctx.fillStyle='#201f1f';ctx.fillRect(0,0,494,574)}
@@ -92,10 +97,10 @@ try{
  assert.equal(reads,0);
  console.log('reject full-screen share, no capture until selected and started');
  await p.evaluate(()=>{window.mockSource='window'});
- await click('choosePanel');await wait(p,'lastRead','还没有读到');
+ await click('choosePanel');await click('confirmPanel');await wait(p,'lastRead','还没有读到');
  assert(await p.isVisible('#watchFrame')&&await p.isHidden('#cropBox'));
  assert.equal(await p.inputValue('#listenMode'),'local');
- await click('windowStart');await wait(p,'windowStatus','已打开');
+ await p.selectOption('#liveShape','landscape');await click('windowStart');await wait(p,'windowStatus','已打开');
  await p.waitForTimeout(900);assert(frames>1);
  assert(await p.evaluate(async encoded=>{
    const img=new Image();img.src='data:image/jpeg;base64,'+encoded;await img.decode();
@@ -146,7 +151,7 @@ try{
  await click('adjustCrop');await p.waitForSelector('#panelPreview:visible');
  const area=await p.locator('#panelPreview').boundingBox();
  await p.mouse.move(area.x+4,area.y+area.height*.47);await p.mouse.down();
- await p.mouse.move(area.x+area.width*.9,area.y+area.height*.75,{steps:5});await p.mouse.up();
+ await p.mouse.move(area.x+area.width*.9,area.y+area.height*.75,{steps:5});await p.mouse.up();await click('confirmPanel');
  await p.waitForSelector('#cropBox',{state:'hidden'});await wait(p,'lastRead','已有');await wait(p,'lastRead','你好啊');
  await p.waitForFunction(()=>document.getElementById('watchFrame').width<494);
  assert.equal((await p.textContent('#events')).split('REPLY_ARM').length-1,1);

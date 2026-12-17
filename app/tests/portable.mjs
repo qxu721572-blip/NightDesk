@@ -39,7 +39,8 @@ try{
  await context.route('**/*',route=>{const url=route.request().url();if(url.startsWith(root+'/')||/^(blob|data):/.test(url))return route.continue();errors.push('external-request');return route.abort()});
  const page=await context.newPage();page.setDefaultTimeout(7500);page.on('pageerror',e=>errors.push(e.message));
  const wait=(id,text)=>page.waitForFunction(([i,v])=>document.getElementById(i)?.textContent.includes(v),[id,text]);
- await page.goto(root);await wait('notice','未附带试音');assert(await page.isDisabled('#play'));
+ await page.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
+  await page.goto(root);await wait('notice','未附带试音');assert(await page.isDisabled('#play'));
  assert.equal(await page.inputValue('#host'),'wanzhou');
  const calls=[];let confirmed=0;
  page.on('request',r=>{if(r.url().includes('/api/assist/'))calls.push(r.url().split('/').at(-1))});

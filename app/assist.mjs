@@ -525,7 +525,7 @@ export function createAssist({config={},clock=Date.now,getKey=()=>undefined,tran
    guard(j);return {...result,kind:'audio',audio:a.audio,seconds:a.seconds}
  }
  // Only the live reader can provide a selected, single-use row.
- async function automatic({id,actor,smart,text,plan}){
+ async function automatic({id,actor,smart,text,plan,recording}){
    if(needsHuman(text))bad('这条留言需要你亲自处理，不会自动回应。');
    if(!idOK(id)||used.has(id)||canceled.has(id))bad('这条互动已失效。',409);
    if(job||trial||setup)bad('正在处理别的互动或设置，这次不插话。',409);
@@ -548,6 +548,7 @@ export function createAssist({config={},clock=Date.now,getKey=()=>undefined,tran
      if(!safeLine(line)||line.length>32||!reviewable(line)||!said||said===heard||
         heard.length>=4&&said.includes(heard)||/你说的是|听众说|有人说|留言是|暂不回应/.test(line))
        return {id,skipped:'回答复述原文或未通过短句检查'};
+     if(recording)return {id,line,action,...recording};
      j.line=line;
      return await speak(j,{id,line,action},smart&&describe('voice').online)
    }finally{

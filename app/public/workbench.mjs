@@ -1,3 +1,5 @@
+import {sceneGroups} from './scene-groups.mjs';
+import {giftScenes} from './scenes.mjs';
 import {materialShelf} from './shelf.mjs';
 import {scriptBook} from './scripts.mjs';
 import {welcomeLine} from './providers.mjs';
@@ -42,7 +44,7 @@ export function workbench(options){
  let preferred='',selected=null,history=null,answering=null,focus='',signature='',logKey='';
  try{preferred=localStorage.getItem(pref)||''}catch{notify('未能读取房间选择。')}
  planner.open();
- const shelf=materialShelf(env);
+ const shelf=materialShelf(env),gifts=giftScenes(env),cycles=sceneGroups(env);
  const scripts=scriptBook({...env,shelf});
  function origin(kind){
    const items=planner.list(),room=items.find(v=>key(v)===from.value)||items[0];
@@ -89,12 +91,13 @@ export function workbench(options){
    return r.waiting||(!r.pending?.recorded&&!r.pending?.welcome?r.pending:null)||r.groups.find(g=>g.id===focus)||r.groups[0]
  }
  function update(){
-   shelf.update();scripts.refresh();inbox();lockSource();$('sheetPanic').hidden=!r.busy&&r.phase!=='manual';
+   cycles.update();shelf.update();scripts.refresh();inbox();lockSource();$('sheetPanic').hidden=!r.busy&&r.phase!=='manual';
    const g=active(),target=r.reply||r.pending||g,src=target?.origin;
    const smart=$('listenMode').value==='smart',reading=live.capture(),mode=$('listenMode').value;
    const status=director.status;
-   put('engineMode',live.pendingHuman?'待人工处理':mode==='review'?'仅看留言':smart?(status?.text?.online?status.text.provider:'在线 AI 待配置'):'本机规则');
-   put('engineVoice',live.pendingHuman||mode==='review'?'不自动出声':smart&&status?.voice?.online?status.voice.provider:'Windows 慧慧');
+   const local=director.windowsAllowed&&(live.state.model||($('useModel').checked?$('modelSize').value:''));
+   put('engineMode',live.pendingHuman?'待人工处理':mode==='review'?'仅看留言':smart?(status?.text?.online?status.text.provider:'在线 AI 待配置'):local?'本机 Qwen '+local.toUpperCase():'本机规则');
+   put('engineVoice',live.pendingHuman||mode==='review'?'不自动出声':director.bankName?director.bankName+(smart&&status?.voice?.online?' + '+status.voice.provider:'录音'):smart&&status?.voice?.online?status.voice.provider:director.windowsAllowed?'Windows 慧慧':'仅原声规则');
    const responding=r.pending||r.reply||r.waiting;
    const liveVisible=reading&&!$('readerBox').hidden;
    $('responseNow').hidden=!liveVisible;
@@ -135,7 +138,7 @@ export function workbench(options){
    return env.button('执行规则',()=>scripts.execute(g,rule),r.phase!=='story'||r.muted,'direct')
  }
  function event(e){
-   scripts.onEvent(e);
+   scripts.onEvent(e);gifts.event(e);cycles.event(e);
    if(e.type==='REPLY_START')answering=r.reply?.origin?'刚刚已回应 · '+r.reply.origin.name+'　'+r.reply.line:null;
    if(e.type==='REPLY_FINISH'&&answering){history=answering;answering=null}
    if(['SKIP_REPLY','PAUSE','HUMAN_TAKEOVER','AUDIO_ERROR'].includes(e.type))answering=null;
@@ -148,7 +151,7 @@ export function workbench(options){
  $('welcomeEnabled').addEventListener('change',()=>shelf.update());
  $('welcomeEvery').addEventListener('change',()=>shelf.update());
  $('listenMode').addEventListener('change',update);
- live.connect({origin:()=>origin('panel'),onActive(){if(!live.capture()){history=null;answering=null;focus='';showRooms()}update()},
+ live.connect({origin:()=>origin('panel'),gifts:gifts.receive,onActive(){if(!live.capture()){gifts.end();history=null;answering=null;focus='';showRooms()}update()},
    match:scripts.match,execute:scripts.execute,yieldToViewer:scripts.yieldToViewer,selected(g){history=null;focus=g?.id||''}});
- return {update,event,incoming,ruleButton,active,appendReplies:scripts.appendReplies,tick(){scripts.tick();lockSource()},dispose(){shelf.dispose();scripts.dispose()}}
+ return {update,event,incoming,ruleButton,active,appendReplies:scripts.appendReplies,tick(){cycles.update();if(!env.studio.audition)scripts.tick();lockSource()},dispose(){cycles.dispose();gifts.dispose();shelf.dispose();scripts.dispose()}}
 }

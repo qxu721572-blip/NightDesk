@@ -1,9 +1,9 @@
 import {mouthControls} from './mouth.mjs';
-import {backup,restore,loadPhrase} from './archive.mjs';
+import {backup,restore,loadPhrase,loadWelcomePack} from './archive.mjs';
 import {demoControl} from './trial.mjs';
 import {StageFeed} from './stagefeed.mjs';
-import {library} from './storage.mjs';
-import {lili} from './packs.mjs';
+import {library,putBatch} from './storage.mjs';
+import {lili,sceneOnly} from './packs.mjs';
 import {authorizeArt} from './portrait.mjs';
 const $=id=>document.getElementById(id);
 export function newStudio(opts){
@@ -26,6 +26,17 @@ export function newStudio(opts){
   const ok=opts.actors.includes(lili);
   $('portraitState').textContent=ok?'已加载本机确认的静态形象。':'只认定已锁定的银月 III 正面立绘。若当前没有原画，请从原件导入。'
  }
+ async function removePhrase(p){
+   if(!canEdit()||busy)throw Error('请先暂停并处理待播互动，再删除短句。');
+   if(!phrases.includes(p)||!confirm('从本机删除「'+p.line+'」？会同时取消这条录音的欢迎轮播，原始文件保留。'))return;
+   busy=true;
+   try{
+     if(p.bankId)opts.hideBank(p.bankId);
+     await library('delete',p.id);a.cancelPreview();
+     phrases.splice(phrases.indexOf(p),1);a.buffers.delete(p.key);r.tell('REMOVE_PHRASE');
+     notify('已从电台删除「'+p.line+'」，原文件保留。')
+   }finally{busy=false;render()}
+ }
  function render(){
   status();trial.set();
   for(const id of ['quickPhrases','phrases'])$(id).replaceChildren();
@@ -37,9 +48,7 @@ export function newStudio(opts){
     if($('quickPhrases').children.length<3)$('quickPhrases').append(button('预录 · '+p.line.slice(0,10),arm,disabled,'chip'));
     row('phrases','预录 · '+p.line,a.length(p.key).toFixed(2)+' 秒 · '+r.actor.name,[
      button('下一停顿播放',arm,disabled),button('试听',()=>voice(()=>a.preview(p.key)),r.busy||['manual','stopped'].includes(r.phase)),
-     button('删除本机副本',async()=>{if(!canEdit()||!confirm('只删除本机的这条预录副本，不会改动源文件。继续吗？'))return;
-       await library('delete',p.id);phrases.splice(phrases.indexOf(p),1);a.buffers.delete(p.key);r.tell('REMOVE_PHRASE')
-     },!canEdit()||busy)
+     button('删除本机副本',()=>removePhrase(p),!canEdit()||busy)
     ])
   }
   $('phraseAdd').disabled=busy;
@@ -58,6 +67,25 @@ export function newStudio(opts){
  bind('recStop',()=>feed.stop());
  bind('micOn',()=>a.mix.openMic(()=>r.phase==='manual',status));
  bind('micOff',()=>{a.mix.closeMic();status()});
+ async function saveWelcomePack(file){
+  const available=()=>canEdit()&&['idle','paused','ended'].includes(r.phase)&&!r.swap&&!director.job;
+  if(busy||!available())throw Error('请先暂停并处理待播互动，再导入整组欢迎语。');
+  busy=true;render();
+  try{
+   const clips=await loadWelcomePack(file,a);
+   if(!available())throw Error('播出状态已变化，请暂停后重新导入。');
+   if(!confirm('导入 '+clips.size+' 句原声，切到纯景电台并按顺序定时轮播？原有短句保留在素材库。请确认你有权使用这些录音和音色。'))return;
+   // A mounted replacement may deliberately keep the older id for keyword rules.
+   const ids=[...clips.keys()].map(id=>phrases.find(p=>p.bankId===id)?.id||id);
+   const fresh=[...clips.values()].filter(({entry})=>!phrases.some(p=>p.id===entry.id||p.bankId===entry.id));
+   await putBatch(fresh.map(c=>c.entry));
+   for(const {entry,buffer} of fresh){a.buffers.set(entry.key,buffer);phrases.push(entry)}
+   r.tell('PHRASE_SAVED');
+   if(!available())throw Error('已将短句存入素材库。播出状态发生变化，暂停后重新导入即可启用。');
+   if(r.actor!==sceneOnly)r.changeActor(sceneOnly,null,'segment');
+   return ids
+  }finally{busy=false;render()}
+ }
  async function savePhrase(line,file){
   if(busy)throw Error('正在保存，请稍后再试。');
   busy=true;render();
@@ -89,5 +117,5 @@ export function newStudio(opts){
   $('artFile').value='';reload();notify('已通过原画指纹检查，未上传。')
  });
  addEventListener('beforeunload',e=>{if(feed.rec||feed.finalizing){e.preventDefault();e.returnValue=''}}); 
- return {event,render,trial,phrases,savePhrase,dispose:()=>{trial.cancel();feed.dispose()},feed}
+ return {event,render,trial,phrases,savePhrase,saveWelcomePack,removePhrase,deleteButton:p=>button('删除',()=>removePhrase(p),false,'thin clipDelete'),dispose:()=>{trial.cancel();feed.dispose()},feed}
 }

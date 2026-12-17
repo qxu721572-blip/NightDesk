@@ -1,11 +1,15 @@
 import {SAMPLE} from './packs.mjs';
-export function demoControl({radio,sound,director,bind,notify,go,built}){
+export function demoControl({radio,sound,director,bind,notify,go,built,stories}){
  const button=document.getElementById('makeTrial'),progress=document.getElementById('trialState');
- let active=false,controller,problem='';
+ let active=false,controller,problem='',generated=false;
  function set(){
+  if(!stories.includes(SAMPLE)){button.hidden=true;progress.textContent='已移除示例故事，可在素材库恢复。';return}
+  if(button.hidden&&!active)progress.textContent='';
   const ready=SAMPLE.clips.every(c=>sound.length(c.key)>0)&&sound.length('demo4')&&sound.length('demo5');
-  button.hidden=!!ready;button.disabled=active||radio.busy||radio.canSkip||['manual','stopped'].includes(radio.phase);
-  if(ready)progress.textContent='本机合成示例已就绪。仅用于演练。'
+  button.hidden=!!ready;button.disabled=!director.windowsAllowed||active||radio.busy||radio.canSkip||['manual','stopped'].includes(radio.phase);
+  if(ready)progress.textContent='本机合成示例已就绪。仅用于演练。';
+  else if(!director.windowsAllowed)progress.textContent='慧慧已关，请导入故事原声。';
+  else if(progress.textContent==='慧慧已关，请导入故事原声。')progress.textContent=''
  }
  async function prepare(quick=false){
    if(button.disabled||button.hidden||active)return;
@@ -23,6 +27,7 @@ export function demoControl({radio,sound,director,bind,notify,go,built}){
       clips.push(b)
     }
     if(radio.busy||radio.canSkip||controller.signal.aborted)throw Error('主控状态变化，本轮未载入');
+    generated=true;
     clips.forEach((b,i)=>sound.buffers.set('demo'+i,b));
     for(const c of SAMPLE.clips)c.duration=sound.length(c.key);
     if(radio.story===SAMPLE&&radio.phase==='error')radio.cue(radio.index,0);
@@ -31,5 +36,14 @@ export function demoControl({radio,sound,director,bind,notify,go,built}){
    finally{active=false;set();radio.tell('LOCAL_DEMO_FINISH')}
  }
  bind('makeTrial',()=>prepare());
- return {set,prepare,get active(){return active},get problem(){return problem},cancel:()=>controller?.abort()}
+ function stopWindows(){
+   controller?.abort();
+   if(!generated)return;
+   generated=false;
+   if(radio.story===SAMPLE&&radio.busy)radio.pause();
+   for(let i=0;i<9;i++)sound.buffers.delete('demo'+i);
+   for(const c of SAMPLE.clips)c.duration=0;
+   set()
+ }
+ return {set,prepare,stopWindows,get active(){return active},get problem(){return problem},cancel:()=>controller?.abort()}
 }

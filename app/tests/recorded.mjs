@@ -11,12 +11,18 @@ const exe=process.env.STORY_CHROME||String.raw`C:\Program Files\Google\Chrome\Ap
 const browser=await chromium.launch({headless:true,...(existsSync(exe)?{executablePath:exe}:{}),args:['--mute-audio','--disable-background-networking','--disable-gpu','--disable-background-timer-throttling']});
 const context=await browser.newContext({viewport:{width:1366,height:850},locale:'zh-CN'});
 const faults=[];
+let consent='';
+const controls=process.argv.includes('--voice-controls');
 await context.route('**/*',route=>/^http:\/\/127\.0\.0\.1:\d+\//.test(route.request().url())?route.continue():route.abort());
 const startPage=async server=>{
  server.listen(0,'127.0.0.1');await once(server,'listening');
  const p=await context.newPage();p.setDefaultTimeout(10000);
  p.on('pageerror',e=>faults.push(e.name));
- p.on('dialog',async d=>{faults.push('dialog');await d.dismiss()});
+ p.on('dialog',async d=>{
+   if(consent&&d.type()==='confirm'&&d.message().includes(consent)){consent='';await d.accept();return}
+   faults.push('dialog');await d.dismiss()
+ });
+ await p.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
  await p.goto('http://127.0.0.1:'+server.address().port);
  await p.waitForSelector('#quickPair:enabled');
  return p
@@ -38,7 +44,7 @@ try{
  p=await startPage(server);
  const click=id=>p.click('#'+id);
  const edit=()=>p.click('#welcomeEditor summary');
- p.on('request',q=>{if(/\/api\/(desktop\/(welcome|answer)|assist\/(draft|trial|voice|test))/.test(q.url()))external.push(q.url())});
+ p.on('request',q=>{if(/\/api\/(desktop\/(welcome|answer|sayName)|assist\/(draft|trial|voice|test))/.test(q.url()))external.push(q.url())});
  const lines=['欢迎来听故事。','愿你做个好梦。'];
  const add=async(i,duration)=>{
    await p.fill('#welcomeCaption',lines[i]);
@@ -68,6 +74,46 @@ try{
  assert.equal(await p.inputValue('#welcomeSource'),'recorded');
  assert.equal(await p.locator('#welcomeChoices input:checked').count(),2);
  assert((await p.textContent('#welcomeChoices')).startsWith('1 · '+lines[1]));
+ if(controls){
+   await p.click('[data-script=end]');await p.check('#autoCue');
+   await p.click('[data-script=answer]');
+   await p.fill('#scriptLines',(await p.inputValue('#scriptLines'))+'\n好好休息，明天见。');
+   consent='与默认内容相同';await click('clearDefaults');
+   assert.equal(consent,'');
+   assert.equal(await p.inputValue('#scriptLines'),'好好休息，明天见。');
+   assert.equal(await p.locator('#ruleList .ruleGrid').count(),0);
+   assert.equal(await p.inputValue('#welcomeLines'),'');
+   assert.equal(await p.locator('#welcomeChoices input:checked').count(),2);
+   await p.click('[data-script=end]');
+   assert.equal(await p.inputValue('#scriptLines'),'');
+   assert(!await p.isChecked('#autoCue'));
+   await p.fill('#scriptLines','听到这里，晚安。');
+   await p.check('#autoCue');
+   consent='清空「结束语」';await click('clearLines');
+   assert.equal(consent,'');assert(!await p.isChecked('#autoCue'));
+   await p.selectOption('#welcomeSource','local');
+   await click('defaultLines');assert.equal((await p.inputValue('#welcomeLines')).split('\n').length,5);
+   consent='清空欢迎文字';await click('clearWelcome');
+   assert.equal(consent,'');assert.equal(await p.inputValue('#welcomeLines'),'');
+   await p.uncheck('#allowWindowsVoice');
+   assert.equal(await p.inputValue('#welcomeSource'),'recorded');
+   await p.check('#welcomeEnabled');
+   await click('interactionRules');
+   assert(!await p.isChecked('#interactionWindowsVoice'));
+   await p.check('#entryEnabled');
+   for(const id of ['idleEnabled','shortName','useModel'])assert(await p.isDisabled('#'+id));
+   await click('closeInteraction');
+   await p.reload();await wait(p,'welcomeTitle','2 句原声');
+   assert(!await p.isChecked('#allowWindowsVoice'));
+   assert.equal(await p.inputValue('#welcomeLines'),'');
+   assert.equal(await p.locator('#ruleList .ruleGrid').count(),0);
+   await p.click('[data-script=end]');assert.equal(await p.inputValue('#scriptLines'),'');
+   await p.click('[data-script=answer]');assert.equal(await p.inputValue('#scriptLines'),'好好休息，明天见。');
+   assert(await p.isDisabled('#tryLine'));assert(await p.isDisabled('#quickLocal'));
+   await edit();assert(await p.isDisabled('#welcomeSource option[value="local"]'));
+   await p.locator('#scriptDesk').screenshot({path:fileURLToPath(new URL('controls.png',proof))});
+   console.log('PASS presets removed without changing recordings or custom text, Huihui off survives reload, no local trial, idle chat or nickname TTS')
+ }
  for(const width of [360,1366]){
    await p.setViewportSize({width,height:850});
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'recording overflow '+width)
@@ -84,6 +130,24 @@ try{
      return v.live&&v.frame?.caption===text&&v.frame?.source==='欢迎语 · 预录原声'
    },line);
    await wait(p,'phase','故事播放')
+ }
+ if(controls){
+   await click('play');await wait(p,'play','继续');
+   consent=lines[1];await p.locator('#welcomeChoices .clipDelete').first().click();
+   await wait(p,'welcomeTitle','1 句原声');assert.equal(consent,'');
+   await p.reload();await wait(p,'welcomeTitle','1 句原声');await edit();
+   assert(!(await p.textContent('#welcomeChoices')).includes(lines[1]));
+   assert((await p.textContent('#welcomeChoices')).includes(lines[0]));
+   consent=lines[0];await p.locator('#welcomeChoices .clipDelete').click();
+   await wait(p,'welcomeTitle','0 句原声');assert.equal(consent,'');
+   await p.reload();await wait(p,'welcomeTitle','0 句原声');
+   assert(await p.isDisabled('#welcomeNow'));assert.equal(await p.inputValue('#welcomeSource'),'recorded');
+   assert(!await p.isChecked('#allowWindowsVoice'));assert.equal(await p.locator('#welcomeChoices label').count(),0);
+   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('nightdesk-welcome-01')).selected.length),0);
+   await click('interactionRules');await p.check('#interactionWindowsVoice');await click('closeInteraction');
+   assert(await p.isChecked('#allowWindowsVoice'));await p.reload();await p.waitForSelector('#quickPair:enabled');
+   assert(await p.isChecked('#allowWindowsVoice'));assert.equal(await p.inputValue('#welcomeLines'),'');
+   console.log('PASS deleting current and final welcome removes selected IDs and disk copies after reload, re-enabling does not restore deleted text or clips')
  }
  assert.deepEqual(external,[]);assert.deepEqual(faults,[]);
  await click('stop');console.log('two recorded greetings, validation, actor isolation, deselect/reselect, reload, preview, A/B/A at real pauses, no provider or synthesis calls')

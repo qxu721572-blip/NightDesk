@@ -39,6 +39,7 @@ try{
    next={action,answer};await send(text);
    await p.waitForFunction(answer=>document.querySelector('#helperDraft').value===answer,answer)
  };
+ await p.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
  await p.goto(url);await p.waitForSelector('#openAssistant:enabled');await snap('console');await open();
  const live=ai.status();
  await wait('helperProvider','本机指南');

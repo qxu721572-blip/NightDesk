@@ -58,15 +58,21 @@ export function assistantPanel(env){
  function close(){
    if(!visible())return;
    panel.hidden=true;service.clear();toggle.setAttribute('aria-expanded','false');
-   toggle.focus({preventScroll:true})
+   (document.body.dataset.mode==='simple'?$('assistant05'):toggle).focus({preventScroll:true})
  }
  async function open(){
+   if(document.body.dataset.drawer)go('home');
    panel.hidden=false;toggle.setAttribute('aria-expanded','true');showSettings(false);
    input.focus({preventScroll:true});await service.refresh();update()
  }
  function jump(target){
    if(target==='assistant'){showSettings(true);$('helperKey').focus();return}
    close();
+   if(document.body.dataset.mode==='simple'){
+     if(target==='chat'){$('connect05').click();return}
+     if(target==='window'){go('output');return}
+     if(jumpTargets[target]||target==='services')$('easyPro').click()
+   }
    if(target==='services'){$('goServices').click();return}
    const id=jumpTargets[target];go(id?'home':target);
    if(!id)return;

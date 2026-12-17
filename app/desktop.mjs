@@ -1,27 +1,42 @@
 // Windows helpers only accept length-delimited images from the authenticated
 // local main page. The helper processes have no access to API keys.
-import {spawn} from 'node:child_process';
+import {spawn,execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {PublicError} from './assist.mjs';
+import {desktopEnv,ocrFiles,verifyFiles} from './local-components.mjs';
 import {windowsVoice} from './speech.mjs';
 import {helloLine,welcomeLine} from './public/providers.mjs';
 
 const helpers={
  ProgramWindow:'a095f25b1c0a81cc2221c0a1735f1ebb253bfd8b377493c82b20b38066e103b4',
- MessageReader:'607c8d3959d9f2baebc51c789ba7e48b35c59905873f1bd6b5a90ffa94b5e112'
+ MessageReader:'8ec0bb8591ac3681a2d065595cb9aeaeddd585cbc049bfc09ad4664f853177a9',
+ WindowList:'dd78ba8f7da5af79d7b2dcbf218862e131ac1a8f33a9d9e47ef6ef199f2eef5f',
+ 'reader/RapidReader':ocrFiles['RapidReader.exe']
 };
 function fail(message,status=409){throw new PublicError(message,status)}
-function imagePipe(name,args){
+function verifiedHelper(name){
  if(process.platform!=='win32')fail('此功能需要 Windows 桌面版。');
  const path=fileURLToPath(new URL('./'+name+'.exe',import.meta.url));
  let digest;
  try{digest=createHash('sha256').update(readFileSync(path)).digest('hex')}catch{fail('缺少 '+name+'.exe，请重新完整解压软件包。')}
  if(digest!==helpers[name])fail('本机组件校验未通过，请重新完整解压软件包。');
- const env={};
- for(const k of ['SystemRoot','WINDIR','TEMP','TMP','USERPROFILE','LOCALAPPDATA','APPDATA','ProgramFiles','ProgramData','SystemDrive','ProgramFiles(x86)'])if(process.env[k])env[k]=process.env[k];
+ return path
+}
+function listWindows(){
+ const path=verifiedHelper('WindowList');
+ return new Promise((resolve,reject)=>execFile(path,[],{windowsHide:true,env:desktopEnv(),timeout:4000},(err,stdout)=>{
+   if(err)return reject(new PublicError('无法查询直播工具，可以直接手动选窗口。',503));
+   const windows=stdout.trim().split(',').filter(item=>/^(douyin|wechat|bilibili):(chat|main)$/.test(item)).map(item=>{
+     const [platform,kind]=item.split(':');return {platform,kind}
+   });
+   resolve({windows})
+ }))
+}
+function imagePipe(name,args){
+ const path=verifiedHelper(name),env=desktopEnv();
  const child=spawn(path,args,{stdio:['pipe','pipe','ignore'],windowsHide:name!=='ProgramWindow',env});
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity});
  let pending=null,closed=false;
@@ -54,12 +69,18 @@ function imagePipe(name,args){
 }
 
 export function createDesktop(){
- let output=null,reader=null,preparing=null,greeting=null;
+ let output=null,reader=null,preparing=null,greeting=null,readerOptions=null;
+ function useWindows(options,reason='快速识别不可用'){
+   const next=imagePipe('MessageReader',options.args);
+   reader?.close();reader=next;
+   options.engine='Windows';options.notice=reason+'，已切换到 Windows 识别。'
+ }
  function stopWindow(){output?.close();output=null}
- function stopReader(){reader?.close();reader=null;preparing?.abort();preparing=null}
+ function stopReader(){readerOptions=null;reader?.close();reader=null;preparing?.abort();preparing=null}
  function dispose(){stopWindow();stopReader();greeting?.abort();greeting=null}
  async function handle(op,data){
    switch(op){
+    case 'windows':return listWindows();
     case 'open':{
      if(!['landscape','portrait'].includes(data.layout))fail('请选择横屏或竖屏。',400);
      if(output&&!output.closed)fail('已经打开了一个节目窗。');
@@ -80,23 +101,48 @@ export function createDesktop(){
     }
     case 'close':stopWindow();return {ok:true};
     case 'startReader':{
-     if(reader&&!reader.closed)fail('已在识别。');
-     reader=imagePipe('MessageReader',[]);return {ok:true}
+     if(readerOptions)fail('已在识别。');
+     const opts=readerOptions={engine:'PP-OCRv6',args:data.names===true?['--names']:[],cold:true,slowFrames:0,notice:''};
+     try{
+       await verifyFiles(new URL('./reader/',import.meta.url),ocrFiles);
+       if(readerOptions!==opts)fail('已停止读取。');
+       reader=imagePipe('reader/RapidReader',opts.args)
+     }catch(e){
+       if(readerOptions!==opts)throw e;
+       try{useWindows(opts)}catch(failure){readerOptions=null;throw failure}
+     }
+     return {ok:true,engine:opts.engine,notice:opts.notice}
     }
     case 'read':{
      if(!reader)fail('请先选择互动消息区，再开始识别。');
      if(data.length<33||data.toString('hex',0,8)!=='89504e470d0a1a0a'||data.toString('ascii',12,16)!=='IHDR'||data.readUInt32BE(16)>1800||data.readUInt32BE(20)>2000)fail('留言区域太大或格式不对，请重新框选。',400);
-     const result=await reader.next(data);
+     const opts=readerOptions,started=performance.now();
+     if(opts.slowFrames===3)useWindows(opts,'增强识别连续三帧超过 300 毫秒');
+     let result;
+     try{result=await reader.next(data)}
+     catch(e){
+       if(readerOptions!==opts||!opts.cold||opts.engine==='Windows')throw e;
+       useWindows(opts);result=await reader.next(data)
+     }
+     const timing={engine:opts.engine,notice:opts.notice,ms:Math.round(performance.now()-started)};
+     if(!opts.cold&&opts.engine!=='Windows'&&timing.ms>300){
+       opts.slowFrames++;
+       if(opts.slowFrames===3)timing.notice='连续三帧较慢，下一帧改用 Windows 识别。';
+       return {...timing,slow:true}
+     }
+     opts.slowFrames=0;opts.cold=false;
      const parts=/^OK (\d+) ([\w+/=]*)$/.exec(result);
      if(!parts)fail('本机识别出错，请重新选区。');
-     const messages=[],bands=[];
+     const messages=[],bands=[],gifts=[],joins=[];
      const rows=Buffer.from(parts[2],'base64').toString('utf8').split('\n').filter(Boolean);
      for(const row of rows.slice(-16)){
-       const [region,text]=row.split('\t');
+       const [region,text,count]=row.split('\t');
+       if(region==='join'){joins.push({key:text,name:count});continue}
+       if(region==='gift'){gifts.push({name:text,count:Number(count)});continue}
        if(!text)fail('识别数据不完整，请重新选择消息区。');
        bands.push(region.split(',').map(Number));messages.push(text)
      }
-     return {messages,bands,lines:Number(parts[1]),overflow:Math.max(0,rows.length-16)}
+     return {...timing,messages,bands,gifts,joins,lines:Number(parts[1]),overflow:Math.max(0,rows.length-16)}
     }
     case 'stopReader':stopReader();return {ok:true};
     case 'welcome':{

@@ -15,6 +15,7 @@ const startPage=async server=>{
  const p=await context.newPage();p.setDefaultTimeout(25000);
  p.on('pageerror',e=>faults.push(e.message));
  p.on('dialog',async d=>{faults.push('dialog');await d.dismiss()});
+ await p.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
  await p.goto('http://127.0.0.1:'+server.address().port);
  await p.waitForSelector('#quickPair:enabled');
  return p
@@ -111,7 +112,7 @@ try{
  await wait('title','雨夜的书店');assert.equal(await p.inputValue('#host'),'shanlan');
  await wait('phase','已暂停');await click('play');await wait('phase','故事播放');
  await click('openRooms');await rows.first().locator('button').click();await wait('toast','请先暂停');
- assert.equal(await p.inputValue('#host'),'shanlan');await click('stop');assert.deepEqual(faults,[]);
+ assert.equal(await p.inputValue('#host'),'shanlan');await click('drawerStop');await wait('phase','急停锁定');assert.deepEqual(faults,[]);
  console.log('PASS local only, 3 platforms, independent presets, 2–5 accounts, text/audio routes, blocked content, redaction, reload, cue & busy state, responsive layout')
 }catch(e){if(p){console.log('page faults',faults);await p.screenshot({path:join(proof,'fail.png')})}throw e}
 finally{await browser.close();server.close();server.closeAllConnections()}

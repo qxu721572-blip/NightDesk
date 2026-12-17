@@ -1,0 +1,40 @@
+夜读电台 NightDesk 0.5.2　许可及素材范围
+
+仓库根目录 LICENSE 适用于 qxu721572-blip 有权授权的 NightDesk 自有代码，包括代码绘制的晚舟和山岚。保留下列作品各自的许可和通知。
+
+一　随程序提供
+
+• Node.js 24.22.0　https://nodejs.org/
+  运行时及其依赖的全部版权、许可与通知见 app/runtime/LICENSE.txt。
+
+• Driver.js 1.14.0　https://github.com/kamranahmedse/driver.js
+  新手引导组件。MIT，版权 Kamran Ahmed。原文见 app/public/vendor/driver-LICENSE.txt。
+
+• RapidOCR 3.10.1 提供的 PP-OCRv6 检测与识别小模型
+  https://github.com/RapidAI/RapidOCR
+  仅随 Windows 包附带两个 ONNX 文件，按原件使用。Apache License 2.0。
+  版权和模型来源详见 app/reader/licenses/rapidocr-3.10.1-MODEL_LICENSES.md，
+  许可原文见同目录 rapidocr-3.10.1-LICENSE。
+
+• Microsoft ONNX Runtime 1.22.1、Microsoft.ML.OnnxRuntime.Managed 1.22.1
+  https://github.com/microsoft/onnxruntime
+  Windows 包内置本机推理组件及 .NET 依赖 System.Buffers、System.Memory、
+  System.Numerics.Vectors、System.Runtime.CompilerServices.Unsafe。
+  各自的 LICENSE 和 ThirdPartyNotices 原文随 Windows 包保留在 app/reader/licenses。
+
+二　可选的本机文字模型组件
+
+• llama.cpp b13405　https://github.com/ggml-org/llama.cpp/releases/tag/b13405
+  CPU 命令行程序及配套动态库。MIT，见 本机模型/llama-LICENSE.txt。
+  OpenMP 运行库的许可及例外见 本机模型/LICENSE-LLVM-OpenMP。
+• Qwen2.5-0.5B-Instruct-GGUF 与 Qwen2.5-1.5B-Instruct-GGUF，原始 Q4_K_M 文件。
+  https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF
+  https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
+  Apache License 2.0，许可见 本机模型/Qwen-2.5-LICENSE.txt。
+  此目录独立于基础 ZIP，不含用户故事、弹幕或密钥。
+
+三　单独授权
+
+• 角色包示例/栖月·窗边夜读.ndrole 及其中视频不在 MIT 许可范围内。使用、改编、转发或商用请核对原授权。
+• 操作截图、用户导入或自备的图像、角色、故事、音色、录音和其他作品不因本软件的许可获得额外授权。
+• 本机语音与备用中文识别由 Windows 提供。本包不再分发这些系统组件。外部服务的账号、额度及内容使用遵循各自约定。

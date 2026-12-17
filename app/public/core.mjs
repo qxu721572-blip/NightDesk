@@ -1,15 +1,26 @@
 import {moderation} from './providers.mjs';
 export const phases={idle:'待试播',story:'故事播放',reply:'合成试音回应',manual:'真人接管',paused:'已暂停',stopped:'急停锁定',ended:'节目结束',error:'音频待检查'};
+const emptyStory={id:'',title:'请导入故事',source:'empty',clips:[]};
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 // Single owner, single voice lane. finish(ticket) is the only ordinary route to a boundary.
 // position() is elapsed *media* seconds within this clip, not a wall-clock timeout.
 export class Radio{
  constructor({queue,actor,scene,port,providers,now=Date.now,mode='listen',log=()=>{},onChange=()=>{}}){
-  if(!queue?.length||!actor||!scene)throw Error('素材尚未准备好');
+  if(!Array.isArray(queue)||!actor||!scene)throw Error('素材尚未准备好');
   Object.assign(this,{queue,actor,scene,port,providers,now,mode,log,onChange});
   Object.assign(this,{phase:'idle',index:0,part:0,offset:0,active:null,swap:null,pending:null,reply:null,waiting:null,serial:0,revision:0,blocked:0,merged:0,auto:false,replies:0,muted:false,problem:'',lastReply:-Infinity,groups:[],cooldown:12000});
  }
- get story(){return this.queue[this.index]}
+ get story(){return this.queue[this.index]||emptyStory}
+ removeStory(story){
+  const i=this.queue.indexOf(story);
+  if(i<0)return;
+  const current=this.story;
+  this.queue.splice(i,1);
+  if(current!==story){this.index=this.queue.indexOf(current);return}
+  this.index=Math.max(0,Math.min(i,this.queue.length-1));
+  this.part=0;this.offset=0;this.problem='';this.clearComments();
+  this.phase=this.queue.length?'paused':'idle'
+ }
  get clip(){return this.story.clips[this.part]}
  get busy(){return this.phase==='story'||this.phase==='reply'}
  get canSkip(){return !!this.reply||!!this.pending||!!this.waiting}
@@ -23,16 +34,17 @@ export class Radio{
   for(let k=this.part;k<clips.length-1&&!clips[k].canReply;k++)next+=clips[k+1].duration;
   const speaking=this.phase==='reply'||(this.phase==='story'&&this.mode==='host');
   const idle=!this.busy;
-  return {actor:this.actor,scene:this.scene,overlay:this.overlay,title:this.story.title,phase:this.phase,welcome:!!this.reply?.welcome,status:this.phase==='reply'?(this.reply?.status||phases.reply):phases[this.phase],mode:this.mode,
+  return {actor:this.actor,grouped:!!this.grouped,scene:this.temporaryScene||this.cycleScene||this.scene,overlay:this.overlay,title:this.story.title,phase:this.phase,welcome:!!this.reply?.welcome,status:this.phase==='reply'?(this.reply?.status||phases.reply):phases[this.phase],mode:this.mode,
     action:this.phase==='reply'?(this.reply?.motion||'speak'):this.phase==='story'?(this.clip?.action||'listen'):this.phase==='ended'?'close':'idle',
     caption:this.phase==='reply'?(this.reply?.line||''):this.phase==='manual'?(this.port.mix?.input?'真人接管 · 麦克风已开启':'真人接管 · 本机人声已暂停'):this.phase==='stopped'?'已急停':this.phase==='ended'?'故事到这里就结束了。':this.clip?.caption||'',
-    source:this.phase==='manual'?(this.port.mix?.input?'真人麦克风 · 主持人已开启':'真人接管 · 未开启麦克风'):this.phase==='stopped'?'已停止输出':this.phase==='reply'?(this.reply?.label||'本地合成回复试音'):this.story.source==='missing'?'缺少本机录音':this.story.source==='film'?'故事视频 · 自带原声':this.story.source==='sample'?'示例合成语音':'已导入录音 · 原声直放',
+    source:this.phase==='manual'?(this.port.mix?.input?'真人麦克风 · 主持人已开启':'真人接管 · 未开启麦克风'):this.phase==='stopped'?'已停止输出':this.phase==='reply'?(this.reply?.label||'本地合成回复试音'):this.story.source==='empty'?'等待导入':this.story.source==='missing'?'缺少本机录音':this.story.source==='film'?'故事视频 · 自带原声':this.story.source==='sample'?'示例合成语音':'已导入录音 · 原声直放',
     part:Math.min(this.part+1,clips.length),count:clips.length,progress:duration?clamp(elapsed/duration,0,1):0,
     next:this.phase==='reply'?0:next,elapsed,duration,muted:this.muted,canSkip:this.canSkip,
     mouth:speaking&&!idle&&!this.muted?(this.port.mouth?.()||0):0}
  }
  position(){const t=this.port.position?.();return this.active&&Number.isFinite(t)?clamp(t,0,this.active.clip.duration):this.offset}
  interrupt(){
+  this.handover=false;
   if(this.active?.kind==='story')this.offset=this.position();
   this.active=null;this.port.halt();
  }
@@ -52,7 +64,7 @@ export class Radio{
   this.tell(track==='story'?'STORY_START':'REPLY_START',{ticket:current.ticket,offset:current.offset});return true
  }
  play(){
-  if(this.busy||this.phase==='stopped')return false;
+  if(!this.queue.length||this.busy||this.phase==='stopped')return false;
   if(this.phase==='ended'){this.index=0;this.part=0;this.offset=0;this.clearComments()}
   this.problem='';
   if(!this.clip)return this.afterBoundary();
@@ -71,6 +83,7 @@ export class Radio{
   const change=this.swap&&(this.swap.when==='segment'||!this.clip);
   if(change)this.applySwap();
   this.expire();
+  if(ok&&this.handover){this.handover=false;return this.take()}
   if(ok && this.pending && this.pending.actor===this.actor.id&&!change){
     const request=this.pending;this.pending=null;
     if(request.ready&&(request.recorded||(!this.providers.failText&&!this.providers.failVoice))){

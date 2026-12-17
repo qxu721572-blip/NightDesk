@@ -70,7 +70,7 @@ export function readTextFile(raw,csv,defaultGroup){
 }
 export function scriptBook(env){
  const {el,button,put,bind,notify,sheet,radio:r,director,sound,stories,actors,phrases,playable,planner,choose,live,shelf}=env;
- const book=defaults(),indexes={answer:0,bridge:0,end:0};
+ const book=defaults(),presets=book.rules.map(x=>({...x})),indexes={answer:0,bridge:0,end:0};
  let current='rules',work=null,preparingEnd='',closed=false,cueKey='',lastRule=-Infinity,revision=0,shown='';
  try{
    const saved=JSON.parse(localStorage.getItem(storageKey));
@@ -122,7 +122,7 @@ export function scriptBook(env){
            dest.replaceChildren(...sourceList(kind.value).map(([v,t])=>new Option(t,v)));
            if(kind.value===item.type)dest.value=item.value
          }
-         const help={say:'使用 Windows 慧慧，等下个自然停顿再说。',actor:'预约到下一段切换，原声故事会继续。',story:'将指定故事移至下一篇，不打断当前播放。',recording:'仅可选用当前角色的预录短句。',group:'按顺序从所选分类中取一句，用本机语音播放。'};
+         const help={say:director.bankName?'语音包按整句匹配，等下个自然停顿再说。':'使用 Windows 慧慧，等下个自然停顿再说。',actor:'预约到下一段切换，原声故事会继续。',story:'将指定故事移至下一篇，不打断当前播放。',recording:'仅可选用当前角色的预录短句。',group:'按顺序从所选分类中取一句，用本机语音播放。'};
          put('ruleHelp',!say&&!dest.length?'还没有可用素材。请先导入对应的故事或当前角色短句。':help[kind.value])
        };
        kind.onchange()
@@ -139,7 +139,7 @@ export function scriptBook(env){
    })
  }
  function refresh(){
-   const key=[revision,r.actor.id,...planner.list().map(s=>s.id+s.platform+s.alias),...phrases.map(p=>p.id),...stories.map(s=>s.id+playable(s)),...actors.map(a=>a.id)].join('/');
+   const key=[revision,director.windowsAllowed,r.actor.id,...planner.list().map(s=>s.id+s.platform+s.alias),...phrases.map(p=>p.id),...stories.map(s=>s.id+playable(s)),...actors.map(a=>a.id)].join('/');
    if(key!==shown){
      shown=key;
      const enabled=book.rules.filter(x=>x.on).length;
@@ -148,6 +148,8 @@ export function scriptBook(env){
        const n=el('div',null,'ruleGrid'),toggle=el('input'),label=el('span',item.words),to=target(item);
        const room=item.room&&planner.list().find(x=>x.id+'@'+x.platform===item.room);
        const action=el('span',!to?'检查素材':item.room&&!room?'检查房间':labels[item.type]);
+       if(item.type==='say'&&director.hasRecording(to))action.textContent='本机录音';
+       else if(!director.windowsAllowed&&(item.type==='say'||item.type==='group'&&!director.bankName))action.textContent=director.bankName?'未收录':'慧慧已关';
        label.title=item.words+(room?' · '+room.name:'');
        action.title=to||'请重新选择';action.className=!to||item.room&&!room?'warn':'ruleAction';
        toggle.type='checkbox';toggle.checked=item.on;toggle.setAttribute('aria-label','启用 '+item.words);
@@ -156,9 +158,14 @@ export function scriptBook(env){
        return n
      }))
    }
-   $('tryLine').disabled=!!work||r.busy||r.muted||env.locked();
-   $('sendLineToAir').disabled=!!work||r.phase!=='story'||r.muted||r.canSkip;
+   const empty=!book.lines[current]?.length,off=!director.canSpeak;
+   $('autoCue').disabled=empty||off;
+   $('clearLines').disabled=!$('scriptLines').value.trim();
+   $('tryLine').disabled=empty||off||!!work||r.busy||r.muted||env.locked();
+   $('sendLineToAir').disabled=empty||off||!!work||r.phase!=='story'||r.muted||r.canSkip;
+   for(const id of ['tryLine','sendLineToAir'])$(id).title=off?'慧慧已关闭，文字不会转成语音。':empty?'请先填写一句话。':'';
  }
+ const voiceLabel=()=>director.bankName?director.bankName+' · 按整句匹配录音':director.windowsAllowed?'Windows 慧慧 · 免费':'慧慧已关 · 仅存文字';
  function switchTab(group){
    current=group;
    const rules=group==='rules';
@@ -167,15 +174,41 @@ export function scriptBook(env){
    if(rules)return;
    $('autoCueBox').hidden=group==='answer';$('autoCue').checked=!!book.auto[group];
    $('scriptLines').value=book.lines[group].join('\n');
-   put('lineSaved','本机轮播 · 免费');
+   put('lineSaved',voiceLabel());
+   refresh();
    put('lineCount',book.lines[group].length+' 句');
    put('lineTip',group==='answer'?'每行一句，在关键词规则里选择「轮播话术」。':'每行一句，'+(group==='end'?'最后一篇':'两篇之间')+'有空闲停顿时轮播。')
  }
  function saveLines(){
    const lines=cleanLines($('scriptLines').value);checkLines(lines);
    book.lines[current]=lines;indexes[current]=0;
-   if(!lines.length&&Object.hasOwn(book.auto,current))book.auto[current]=$('autoCue').checked=false;
-   checkEnding();persist();put('lineCount',lines.length+' 句');put('lineSaved','已在本机保存');put('scriptStatus','')
+   if(!lines.length)stopGroup(current);
+   checkEnding();persist();put('lineCount',lines.length+' 句');put('lineSaved',director.canSpeak?'已在本机保存':'已保存 · 慧慧已关');put('scriptStatus','')
+ }
+ function stopGroup(group){
+   if(Object.hasOwn(book.auto,group))book.auto[group]=false;
+   if(group===current)$('autoCue').checked=false;
+   if(work?.group===group)halt();
+   if(r.pending?.script===group)r.skip()
+ }
+ function clearDefaults(){
+   if($('lineSaved').textContent==='未保存'||$('welcomeSaved').classList.contains('warn'))throw Error('请先处理尚未保存的文字。');
+   const keep=book.rules.filter(rule=>!presets.some(p=>['type','words','value','priority','move','room'].every(k=>p[k]===rule[k])));
+   const next={},removed=book.rules.length-keep.length;
+   let count=live.clearDefaultWelcomes();
+   for(const k in examples){
+     next[k]=book.lines[k].filter(line=>!examples[k].includes(line));
+     count+=book.lines[k].length-next[k].length
+   }
+   if(!count&&!removed){notify('已经没有默认话术。');return}
+   if(!confirm('移除与默认内容相同的 '+count+' 句文字和 '+removed+' 条关键词规则？包括欢迎、回应、转场和结束语。其他文字、规则和原声录音保留。'))return;
+   for(const k in examples){
+     if(next[k].length===book.lines[k].length)continue;
+     stopGroup(k);indexes[k]=0
+   }
+   book.lines=next;book.rules=keep;persist();
+   live.clearDefaultWelcomes(true);switchTab(current);sound.cancelPreview();
+   notify('已清空默认话术，其他内容已保留。')
  }
  function nextLine(group){
    const all=book.lines[group];
@@ -190,8 +223,11 @@ export function scriptBook(env){
  async function playLine(group,preview=false,automatic=false){
    if(work||r.canSkip||env.locked()||r.muted||director.configuring||!env.ready())throw Error('请先结束其他互动或解除静音。');
    if(preview?r.busy:r.phase!=='story')throw Error(preview?'请暂停故事后试听。':'请先开始播放故事。');
-   const story=r.story,actor=r.actor,line=nextLine(group),task=work=new AbortController();
-   preparingEnd=automatic?group:'';
+   const story=r.story,actor=r.actor,line=nextLine(group);
+   director.requireLocal(line);
+   const task=work=new AbortController();
+   task.windows=!director.hasRecording(line);
+   task.group=group;preparingEnd=automatic?group:'';
    put('scriptStatus','正在准备本机声音…');refresh();
    try{
      if(preview)await sound.unlock();
@@ -203,7 +239,7 @@ export function scriptBook(env){
      const id='desk-'+crypto.randomUUID();sound.buffers.set(id,decoded);
      if(preview){sound.preview(id);sound.buffers.delete(id);put('scriptStatus','正在试听 · '+line);return}
      cueKey=id;
-     director.queueRecorded({actor:actor.id,key:id,line,script:group,atEnd:automatic});
+     director.queueRecorded({actor:actor.id,key:id,line,script:group,atEnd:automatic,windows:task.windows,original:!task.windows});
      put('scriptStatus','已排入 · '+line)
    }catch(e){if(work===task){put('scriptStatus',e.message);notify(e.message)}}
    finally{if(work===task){work=null;preparingEnd=''}refresh()}
@@ -220,6 +256,13 @@ export function scriptBook(env){
    if(group&&(!book.auto[group]||group!==nextGroup()))cancelEnding('已取消原来的篇末话术，按当前节目单播放。')
  }
  function onEvent(e){
+   if(e.type==='WINDOWS_VOICE_CHANGE'||e.type==='ACTOR_SWITCH'){
+     if(!director.windowsAllowed&&work?.windows)halt();
+     if(current!=='rules'&&$('lineSaved').textContent!=='未保存'){
+       put('lineSaved',voiceLabel());
+       put('scriptStatus','')
+     }
+   }
    if(preparingEnd||r.pending?.atEnd)checkEnding();
    if(e.type==='REPLY_START'&&r.reply?.script)advance(r.reply.script);
    const stopped=['HARD_STOP','CUE','HUMAN_TAKEOVER','PROGRAM_END','ACTOR_SWITCH','AUDIO_ERROR','PAUSE'].includes(e.type)||e.type==='MUTE'&&r.muted;
@@ -229,7 +272,7 @@ export function scriptBook(env){
  }
  function tick(){
    refresh();
-   if(closed||live.pendingHuman||r.phase!=='story'||r.muted||work||r.canSkip||r.swap||r.part!==r.story.clips.length-1||!r.clip.canReply)return;
+   if(closed||!director.canSpeak||live.pendingHuman||r.phase!=='story'||r.muted||work||r.canSkip||r.swap||r.part!==r.story.clips.length-1||!r.clip.canReply)return;
    const group=nextGroup(),left=r.clip.duration-r.position();
    if(!book.auto[group]||!book.lines[group].length||left>20||director.block()||r.active.scriptTried===group)return;
    r.active.scriptTried=group;
@@ -240,7 +283,7 @@ export function scriptBook(env){
    const hit=matchRule(book.rules,g.text,g.origin?.room);
    if(hit)return hit;
    const hello=shelf.hello();
-   if(g.topic==='hello'&&hello)return {type:'say',value:hello,priority:0,move:'smile',words:'角色问候'};
+   if(g.topic==='hello'&&hello&&(director.windowsAllowed||director.hasRecording(hello)))return {type:'say',value:hello,priority:0,move:'smile',words:'角色问候'};
    return null
  }
  function execute(g,rule){
@@ -265,6 +308,7 @@ export function scriptBook(env){
      lastRule=time;r.tell('RULE_APPLY');return g.reason
    }
    const line=kind==='group'?nextLine(value):to;
+   if(kind!=='recording')director.requireLocal(line);
    g.motion=rule.move;g.ruleTitle='命中「'+rule.words+'」';
    if(kind==='recording'){
      const p=phrases.find(x=>x.id===value);
@@ -274,7 +318,7 @@ export function scriptBook(env){
      if(!r.approve(g.id))throw Error('互动已经失效，未播放。')
    }else{
      if(kind==='group')g.script=value;
-     director.automatic(g,async(id,signal)=>({...await live.speech(line,signal),id,kind:'windows',line,action:rule.move}))
+     director.automatic(g,async(id,signal)=>({kind:'windows',...await live.speech(line,signal),id,line,action:rule.move}),!director.hasRecording(line))
    }
    lastRule=time;return ''
  }
@@ -285,6 +329,11 @@ export function scriptBook(env){
  $('autoCue').onchange=env.wrap(()=>{
    if(!book.lines[current].length){$('autoCue').checked=false;throw Error('请先填写一句话。')}
    book.auto[current]=$('autoCue').checked;checkEnding();persist()
+ });
+ bind('clearDefaults',clearDefaults);
+ bind('clearLines',()=>{
+   if(!confirm('清空「'+groups[current]+'」里的所有文字，包括自己添加的句子？其他分类和原声录音保留。'))return;
+   $('scriptLines').value='';saveLines();sound.cancelPreview()
  });
  bind('tryLine',()=>playLine(current,true));
  bind('sendLineToAir',()=>playLine(current));

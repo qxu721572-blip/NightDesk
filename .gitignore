@@ -1,6 +1,13 @@
 # Executables come from the versioned Windows release.
 *.exe
 *.pdb
+app/reader/
+本机模型/
+本机语音/
+*.ndvoice
+*.ndwelcome
+*.ndbackup
+*.gguf
 *.msi
 *.zip
 *.7z

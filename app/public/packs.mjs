@@ -1,5 +1,5 @@
 // Public, data-only package contracts. Audio bytes and playback positions are NOT character data.
-import {videoId,isStill} from './rolepack.mjs';
+import {videoId,isStill,isBackdrop} from './rolepack.mjs';
 export const colors={hair:'#303550',iris:'#EAB778',coat:'#315555',accent:'#EFB071'};
 export const actions=['idle','listen','page','nod','smile','speak','close'];
 export const SAMPLE={
@@ -16,7 +16,8 @@ export const characters=[
  lili
 ];
 // A background-only program is playable even when the library has no presenter.
-export const sceneOnly={...characters[0],id:'nd-backdrop',name:'仅布景',persona:'画面保留布景和原声视频，不显示人物。'};
+export const sceneOnly={...characters[0],id:'nd-backdrop',name:'仅布景',persona:'只显示布景。故事视频仅播放声音，欢迎与互动也不出镜。'};
+export const blankScene={kind:'scene',id:'nd-blank',name:'纯色底',style:'none',sky:'#0c1621',sky2:'#0c1621',glow:'#0c1621'};
 export const scenes=[
  {kind:'scene',id:'rain',version:1,name:'雨夜书窗',style:'rain',sky:'#14223D',sky2:'#40687C',glow:'#FBBE81',author:'晚舟试播台',license:'本机试验'},
  {kind:'scene',id:'moon',version:1,name:'月下山谷',style:'moon',sky:'#251F44',sky2:'#836D94',glow:'#F3CFA5',author:'晚舟试播台',license:'本机试验'}
@@ -30,7 +31,7 @@ export function parsePack(raw){
  const common=['kind','id','version','author','license'];
  if(!raw||raw.version!==1)throw Error('仅支持版本 1 的本地素材包');
  let p={kind:raw.kind,version:1,id:id(raw.id),author:s(raw.author,48),license:s(raw.license,160)};
-  if(p.id===sceneOnly.id)throw Error('这是仅布景模式的保留编号');
+  if(p.id===sceneOnly.id||p.id===blankScene.id||isBackdrop(p.id))throw Error('这是布景保留编号，请换一个编号');
   if(isStill(p.id))throw Error('这是图片保留编号，请换一个编号');
   if(videoId(p.id))throw Error('这是视频角色保留编号，请换一个插画编号');
  if(raw.kind==='character'){

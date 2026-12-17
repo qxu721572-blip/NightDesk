@@ -1,3 +1,4 @@
+import {backdropImage,scenery} from './stills.mjs';
 import {programView} from './film.mjs';
 import {drawLips} from './mouth.mjs';
 import {stamp,paint,frameWords} from './portrait.mjs';
@@ -51,12 +52,14 @@ function drawReader(c,v,layers){
    c.globalAlpha*=Number(style.opacity);draw(layer);inside?.();c.restore()
  };
  c.save();c.scale(W/360,H/640);
- draw(layers.skyLayer);if(layers.drops)move(layers.drops);draw(layers.windowLayer);
+ const supplied=scenery(v.scene)||v.scene.style==='none';
+ if(!supplied){draw(layers.skyLayer);if(layers.drops)move(layers.drops);draw(layers.windowLayer)}
  if(v.actor.id!=='nd-backdrop')move(layers.reader,()=>move(layers.face,()=>{
    move(layers.blink);
    if(v.mouth>0){c.beginPath();c.ellipse(180,315,7,6*Math.min(1,v.mouth),0,0,2*Math.PI);c.fillStyle='#8f434e';c.fill()}
  }));
- draw(layers.deskLayer);if(v.actor.id!=='nd-backdrop')move(layers.book);draw(layers.lampLayer);
+ if(!supplied){draw(layers.deskLayer);draw(layers.lampLayer)}
+ if(v.actor.id!=='nd-backdrop')move(layers.book);
  c.restore()
 }
 function paintWords(c,v){
@@ -88,9 +91,19 @@ function visual(root,actor){
  }
  return null
 }
-function renderVisual(c,v,video){
+function drawBackdrop(c,v,w,h){
+ c.fillStyle='#0c1621';c.fillRect(0,0,w,h);
+ const art=backdropImage(v.scene.id);
+ if(!art)return;
+ const vw=art.videoWidth||art.naturalWidth,vh=art.videoHeight||art.naturalHeight;
+ const scale=Math.max(w/vw,h/vh),width=vw*scale,height=vh*scale;
+ c.drawImage(art,(w-width)/2,(h-height)/2,width,height)
+}
+function renderVisual(c,v,video,film=false){
  const w=c.canvas.width,h=c.canvas.height;
- c.save();c.fillStyle='#0c1621';c.fillRect(0,0,w,h);
+ c.save();
+ if(!film)drawBackdrop(c,v,w,h);
+ else{c.fillStyle='#0c1621';c.fillRect(0,0,w,h)}
  if(video){
    const vw=video.videoWidth||video.naturalWidth,vh=video.videoHeight||video.naturalHeight;
    const scale=Math.min(w/vw,h/vh),fw=vw*scale,fh=vh*scale;
@@ -100,10 +113,14 @@ function renderVisual(c,v,video){
  if(video)paintWords(c,v)
 }
 function paintFrame(c,v,root,cache){
- if(root.dataset.film||v.actor.movie||v.actor.photo)return renderVisual(c,v,visual(root,v.actor));
+ if(root.dataset.film||v.actor.movie||v.actor.photo)return renderVisual(c,v,visual(root,v.actor),!!root.dataset.film);
  const lili=v.actor.id==='lili';
  c.save();c.scale(c.canvas.width/W,c.canvas.height/H);const bg=c.createLinearGradient(0,0,W,H);
  bg.addColorStop(0,color(v.scene.sky,'#242344'));bg.addColorStop(.6,color(v.scene.sky2,'#676488'));bg.addColorStop(1,'#141629');c.fillStyle=bg;c.fillRect(0,0,W,H);
+ if(scenery(v.scene)||v.scene.style==='none'){
+   drawBackdrop(c,v,W,H);
+   if(v.actor.id==='nd-backdrop'){c.restore();paintWords(c,v);return}
+ }
  if(lili){
    const img=root.querySelector('.liliPortrait img');
    c.beginPath();c.moveTo(92,548);c.arc(360,548,268,Math.PI,Math.PI*2);c.lineTo(628,920);c.quadraticCurveTo(628,958,590,958);c.lineTo(130,958);c.quadraticCurveTo(92,958,92,920);c.closePath();
@@ -141,6 +158,7 @@ export class StageFeed{
   paint(this.preview,v);
   if(v.film?.error)throw Error('原声故事视频无法加载，请检查原片或重新导入。');
   if(v.film)return v.film.readyState>=2;
+  if(v.actor.id==='nd-backdrop'&&(scenery(v.scene)||v.scene.style==='none'))return true;
   if(v.actor.movie)return await waitMovie(this.preview,v.actor.id);
   const images=v.actor.photo?[this.preview.querySelector('.stillVisual')]:v.actor.id==='lili'?[this.preview.querySelector('.liliPortrait img')]:
    Object.values(readerLayers(this.preview,v,this.cache)||{}).map(layer=>layer.img);
@@ -162,7 +180,7 @@ export class StageFeed{
   const out=this.display??=document.createElement('canvas');
   if(out.width!==w||out.height!==h){out.width=w;out.height=h}
   const ctx=out.getContext('2d',{alpha:false});
-  if(video)renderVisual(ctx,v,video);
+  if(video)renderVisual(ctx,v,video,!!this.preview.dataset.film);
   else paintFrame(ctx,v,this.preview,this.cache);
   return out
  }
@@ -181,7 +199,7 @@ export class StageFeed{
   this.timer=setInterval(()=>this.draw(),1000/30)
  }
  cleanup(){
-  if(this.window&&!this.window.closed||this.rec||this.bridgeActive)return;
+  if(this.window&&!this.window.closed||this.rec||this.bridgeActive||this.audition)return;
   clearInterval(this.timer);this.live?.getTracks().forEach(t=>t.stop());this.live=null;this.sound.mix.setRoute(false);this.update()
  }
  open(){

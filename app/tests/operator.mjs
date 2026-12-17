@@ -31,9 +31,10 @@ try{
  });
  const p=await ctx.newPage(),r=await ctx.newPage();
  for(const n of [p,r]){n.on('pageerror',e=>errors.push(e.message));n.on('dialog',d=>{errors.push('unexpected dialogue');d.dismiss()});n.setDefaultTimeout(7000)}
- const tab=async id=>{if(!await p.locator('#moreDesk').evaluate(n=>n.open))await p.click('#moreDesk summary');await p.click('[data-tab='+id+']')};
+ const tab=async id=>{if(await p.isVisible('#drawerClose'))await p.click('#drawerClose');if(id==='home')return;if(!await p.locator('#moreDesk').evaluate(n=>n.open))await p.click('#moreDesk summary');await p.click('[data-tab='+id+']')};
  const wait=(n,id,v)=>n.waitForFunction(([id,t])=>document.getElementById(id)?.textContent.includes(t),[id,v]);
  const phase=t=>wait(p,'phase',t);
+ await p.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
  await p.goto(root);await wait(p,'notice','未附带试音');
  await tab('health');await p.click('#pair');await p.waitForFunction(()=>document.getElementById('code').textContent.length===6);
  await r.setViewportSize({width:390,height:844});await r.goto(root+'/remote');
@@ -58,7 +59,7 @@ try{
  await tab('review');await p.selectOption('#pace','candidates');await p.click('#comments [data-ai=voice]');await wait(p,'toast','仅提词');assert.equal(calls.filter(x=>x==='voice').length,0);
  await p.selectOption('#pace','ordinary');await p.click('#comments [data-ai=voice]');await p.waitForSelector('#comments [data-ai=armed]');
  assert.doesNotMatch(await view(),/这场雨/);assert.equal(calls.filter(x=>x==='voice').length,1);
- await p.click('#play');await phase('AI 合成回应');await wait(p,'operatorLine','这场雨');assert.equal((await p.textContent('#preview')).trim(),'');await phase('故事播放');await p.click('#play');await phase('已暂停');
+ await p.click('#drawerClose');await p.click('#play');await phase('AI 合成回应');await wait(p,'operatorLine','这场雨');assert.equal((await p.textContent('#preview')).trim(),'');await phase('故事播放');await p.click('#play');await phase('已暂停');
  await wait(p,'paceHint','间隔');pass('隐私过滤、不计费改稿、重新确认、仅提词模式、按段回复与间隔控制');
  await tab('health');await p.locator('[data-page=health] details summary').click();await p.selectOption('#issue','接话时机');
  const [doc]=await Promise.all([p.waitForEvent('download'),p.click('#saveReport')]);

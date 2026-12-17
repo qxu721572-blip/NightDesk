@@ -1,6 +1,7 @@
 {
   "name": "night-desk-radio",
-  "version": "0.4.2",
+  "version": "0.5.2",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {
@@ -21,6 +22,8 @@
     "check:setup": "node tests/wizard.mjs",
     "check:settings": "node tests/persistence.mjs",
     "check:recorded": "node tests/recorded.mjs",
+    "check:voice-controls": "node tests/recorded.mjs --voice-controls",
+    "check:slow-ocr": "node tests/listener.mjs --smart --slow",
     "check:welcome": "node tests/welcome.mjs --full-minute",
     "check:smart": "node tests/listener.mjs --smart",
     "check:listener": "node tests/listener.mjs",

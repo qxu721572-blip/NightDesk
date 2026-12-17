@@ -46,6 +46,7 @@ try{
  });
  neutral=Buffer.from(pictures[0],'base64');
  const png=n=>({name:'test-'+n+'.png',mimeType:'image/png',buffer:Buffer.from(pictures[n],'base64')});
+ await p.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
  await p.goto(root);await wait(p,'notice','未附带试音');await p.waitForFunction(()=>document.querySelector('#preview .liliPortrait img')?.naturalWidth===1672);
  assert.equal(await p.locator('#preview .liliMouth').count(),0);
  await tab('casts');await p.click('#mouthPanel summary');

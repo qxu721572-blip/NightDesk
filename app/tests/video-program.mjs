@@ -1,4 +1,6 @@
 
+import {requireTestDesktop} from './private-window.mjs';
+requireTestDesktop();
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -16,6 +18,7 @@ const startPage=async server=>{
  const p=await context.newPage();p.setDefaultTimeout(25000);
  p.on('pageerror',e=>faults.push(e.message));
  p.on('dialog',async d=>{faults.push('dialog');await d.dismiss()});
+ await p.addInitScript(()=>{if(location.protocol==='http:')localStorage.setItem('nightdesk-view-05','pro')});
  await p.goto('http://127.0.0.1:'+server.address().port);
  await p.waitForSelector('#quickPair:enabled');
  return p
@@ -44,7 +47,7 @@ try{
  const tab=async id=>{if(!await p.locator('#moreDesk').evaluate(n=>n.open))await p.click('#moreDesk summary');await p.click('[data-tab='+id+']')};
  const shot=name=>p.screenshot({path:join(proof,name+'.png')});
  const open=async id=>{await click(id);await wait('windowLamp','已打开');assert.equal(context.pages().length,1);assert.equal(pages.length,0)};
- const close=async id=>{await click(id);await wait('windowStatus','已关闭');await p.waitForSelector('#windowStart:enabled')};
+ const close=async id=>{await click(id);await wait('windowStatus','已关闭');await p.waitForSelector('#windowStart:enabled',{state:'attached'})};
  const cleanPreview=async()=>assert.deepEqual(await p.locator('#preview').evaluate(n=>[n.textContent.trim(),getComputedStyle(n,'::after').backgroundImage]),['','none']);
  const motion=async slot=>{await p.waitForSelector('#preview video[data-slot="'+slot+'"]',{timeout:9000});await p.waitForTimeout(260);await cleanPreview()};
  const pureFrame=async name=>{
@@ -70,10 +73,10 @@ try{
    if(target)assert(target.every((c,i)=>Math.abs(c-rgb[i])<15),name+' expected '+target+' got '+rgb);
    console.log('native borderless',name,w+'x'+h,rgb.join(','));return [w,h]
  };
- await open('windowStart');capture('home',16/9);await close('windowEnd');
+ await open('windowStart');capture('home',9/16);await close('windowEnd');
  await p.click('#toolsBar [data-go=output]');await p.selectOption('#outputShape','portrait');
  await open('openProgram');capture('output',9/16);await close('closeProgram');
- await click('openChannelSetup');
+ await click('guideFromOutput');
  for(const platform of ['local','wechat','douyin','bilibili']){
    await p.selectOption('#platformTarget',platform);await p.selectOption('#channelShape',platform==='wechat'?'portrait':'landscape');
    assert.equal(await p.inputValue('#channelRoute'),'window');await open('channelMonitor');await wait('checkVideo','独立窗口');

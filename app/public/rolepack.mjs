@@ -5,6 +5,7 @@ export const mime={mp4:'video/mp4',m4v:'video/mp4',webm:'video/webm',mov:'video/
 export const MAX_PREFIX=4108;
 export const CHUNK=4*1024*1024;
 export const videoId=id=>typeof id==='string'&&/^v-[a-f0-9]{20}$/.test(id);
+export const isBackdrop=id=>/^bg-[a-f0-9]{20}$/.test(id);
 export const isStill=id=>/^pic-[a-f0-9]{20}$/.test(id);
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true}),magic='NDRV0001';
 function bad(){throw Error('视频角色包格式有误，请选择原始视频或重新导出的 .ndrole 文件。')}

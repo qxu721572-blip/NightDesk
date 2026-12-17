@@ -21,6 +21,7 @@ const startPage=async server=>{
  const p=await context.newPage();p.setDefaultTimeout(10000);
  p.on('pageerror',e=>faults.push(e.name));
  p.on('dialog',async d=>{faults.push('dialog');await d.dismiss()});
+ await p.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
  await p.goto('http://127.0.0.1:'+server.address().port);
  await p.waitForSelector('#quickSetup:enabled');
  return p

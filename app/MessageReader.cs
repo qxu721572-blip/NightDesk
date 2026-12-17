@@ -1,12 +1,9 @@
-// OCR runs locally on one operator-selected interaction panel. Only the comment
-// after the nickname separator can leave this process. No disk or network I/O.
+// Windows OCR for an operator-selected local interaction panel.
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Drawing.Drawing2D;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -17,35 +14,11 @@ using Windows.Graphics.Imaging;
 using System.IO;
 
 internal static class MessageReader {
-    const int Max=3200000;
-    static int lineCount;
-    static readonly List<string> bands=new List<string>();
-    static readonly Regex Line=new Regex(@"^\s*([^:：\s]{1,36})[:：]\s*(.{1,120})$",RegexOptions.CultureInvariant);
-    static readonly Regex Notice=new Regex(@"(消息来源|地址栏|127\.0\.0\.1|直播时间|延迟|帧率|码率|^CPU:|^GPU:|系统|欢迎来|直播伴侣|消息区|管理员提示|官方提示|直播助手|直播间公告|抖音严禁|违规|严禁|理性消费|点击关注|合规提醒|赠送礼物)");
-    // Windows OCR can split 你 into two words in greetings and direct questions.
-    // Do not rewrite arbitrary sentences or infer a greeting from a single glyph.
-    static readonly Regex SplitCharacters=new Regex(@"^(?:亻尔|你)(?:好|女子)(?:啊|日阿|呀|吗)?[。!！?？~～]*$");
     static void Main(){
         try{
             var engine=OcrEngine.TryCreateFromLanguage(new Language("zh-CN"));
             if(engine==null){Console.WriteLine("NO_ZH");return;}
-            using(var input=new BinaryReader(Console.OpenStandardInput())){
-                for(;;){
-                    int length=input.ReadInt32();
-                    if(length<=0||length>Max)return;
-                    var data=input.ReadBytes(length);
-                    if(data.Length!=length)return;
-                    using(var ms=new MemoryStream(data))
-                    using(var source=new Bitmap(ms)){
-                        if(source.Width<60||source.Height<22||source.Width>1800||source.Height>2000)return;
-                        var lines=Read(engine,source);
-                        var rows=new List<string>();
-                        for(int i=0;i<lines.Count;i++)rows.Add(bands[i]+"\t"+lines[i]);
-                        Console.WriteLine("OK "+lineCount+" "+Convert.ToBase64String(Encoding.UTF8.GetBytes(String.Join("\n",rows))));
-                        Console.Out.Flush();
-                    }
-                }
-            }
+            ReaderRows.Serve((image,rows)=>Read(engine,image,rows));
         }catch(EndOfStreamException){}catch(Exception){Console.WriteLine("UNAVAILABLE");}
     }
     // Windows ships separate metadata files. The framework extension methods
@@ -63,7 +36,7 @@ internal static class MessageReader {
         }
         throw new MissingMethodException();
     }
-    internal static List<string> Read(OcrEngine engine,Bitmap src){
+    static void Read(OcrEngine engine,Bitmap src,ReaderRows replies){
         double zoom=Math.Min(1.4,Math.Min(2500.0/src.Width,2400.0/src.Height));
         int w=(int)(src.Width*zoom),h=(int)(src.Height*zoom);
         byte[] raw=new byte[w*h*4];
@@ -80,8 +53,6 @@ internal static class MessageReader {
             byte mono=(byte)(255-val);
             raw[i]=raw[i+1]=raw[i+2]=mono;
         }
-        var replies=new List<string>();
-        bands.Clear();lineCount=0;
         int end=ReadRows(engine,raw,w,h,0,replies);
         // An entire short line can be absent from the engine's result. Read only
         // the unrecognised area below the last word, never re-score prior rows.
@@ -90,7 +61,6 @@ internal static class MessageReader {
             System.Buffer.BlockCopy(raw,end*w*4,tail,0,tail.Length);
             ReadRows(engine,tail,w,h,end,replies);
         }
-        return replies;
     }
     // Don't send plain bottom margins to OCR a second time.
     static bool HasTextEdges(byte[] pixels,int w,int from,int h){
@@ -104,7 +74,7 @@ internal static class MessageReader {
         }
         return false;
     }
-    static int ReadRows(OcrEngine engine,byte[] raw,int w,int h,int offset,List<string> replies){
+    static int ReadRows(OcrEngine engine,byte[] raw,int w,int h,int offset,ReaderRows replies){
         int end=offset;
         using(var image=SoftwareBitmap.CreateCopyFromBuffer(AsBuffer(raw),BitmapPixelFormat.Bgra8,w,h-offset,BitmapAlphaMode.Ignore)){
             var result=AwaitText(engine.RecognizeAsync(image));
@@ -118,18 +88,7 @@ internal static class MessageReader {
                     bottom=Math.Max(bottom,rect.Y+rect.Height);
                 }
                 end=Math.Max(end,offset+(int)Math.Ceiling(bottom));
-                lineCount++;
-                var txt=value.ToString().Normalize(NormalizationForm.FormKC);
-                if(Notice.IsMatch(txt))continue;
-                var match=Line.Match(txt);
-                if(!match.Success)continue;
-                var comment=match.Groups[2].Value.Trim();
-                if(comment.StartsWith("亻尔是",StringComparison.Ordinal))comment="你"+comment.Substring(2);
-                if(SplitCharacters.IsMatch(comment))comment=comment.Replace("亻尔","你").Replace("女子","好").Replace("日阿","啊");
-                if(comment.Length==0||Regex.IsMatch(comment,@"^[-:.\d\s/%]+(?:[a-zA-Z%/]+)?$")&&Regex.IsMatch(match.Groups[1].Value,@"^(?:[0-9]+|CPU|GPU|FPS|网络|推流|码率)$",RegexOptions.IgnoreCase))continue;
-                replies.Add(comment);
-                // Only whole-row vertical positions, in thousandths of the selected crop.
-                bands.Add((int)(1000*(offset+top)/h)+","+(int)(1000*(offset+bottom)/h));
+                replies.Add(value.ToString(),offset+top,offset+bottom,h);
             }
         }
         return end;

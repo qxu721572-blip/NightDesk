@@ -1,5 +1,5 @@
 import {paintMovie,releaseMovie} from './movies.mjs';
-import {isStill,paintStill} from './stills.mjs';
+import {isStill,paintStill,stillURL,paintMotion,scenery} from './stills.mjs';
 import {videoId} from './rolepack.mjs';
 import {showLips} from './mouth.mjs';
 import {library} from './storage.mjs';
@@ -66,8 +66,10 @@ function overlay(root,v){
  label(root,'flag',words.mark);label(root,'vcaption',words.caption)
 }
 export function paint(root,v){
- if(v.film){
+ if(v?.film){
+   paintMotion(root,v);
    if(v.film.parentNode!==root){
+     delete root.dataset.scenery;root.style.removeProperty('background-image');
      releaseMovie(root);root.replaceChildren(v.film);
      root.dataset.movie=root.dataset.film='true';delete root.dataset.still;
    }
@@ -80,7 +82,14 @@ export function paint(root,v){
    delete root.dataset.film;delete root.dataset.movie;delete root.dataset.lili
  }
  const a=v?.actor||{},s=v?.scene||{},c={...a,...s};
- root.dataset.backdrop=String(a.id==='nd-backdrop'&&!v.film);
+ root.dataset.backdrop=String(a.id==='nd-backdrop');
+ const picture=scenery(s)?stillURL(s.id):null;
+ if(picture||s.style==='none'){
+   const background=picture?'url("'+picture+'")':'none';
+   if(root.dataset.scenery!==s.id){root.dataset.scenery=s.id;root.style.backgroundImage=background}
+ }else if(root.dataset.scenery){
+   delete root.dataset.scenery;root.style.removeProperty('background-image')
+ }
  const silver=a.id==='lili',movie=!!a.movie||videoId(a.id),still=isStill(a.id)?a.id:'';
  if(root.dataset.lili!==String(silver)||!!root.dataset.movie!==movie||(root.dataset.still||'')!==still){
   releaseMovie(root);
@@ -103,6 +112,7 @@ export function paint(root,v){
     img.src=localArtURL||'/portrait/lili.png'
   }
  }
+ paintMotion(root,v);
  if(movie)paintMovie(root,v);
  if(silver)showLips(root,v?.mouth||0);
  for(const k of Object.keys(fallback)){const value=/^#[a-f0-9]{6}$/i.test(c[k])?c[k]:fallback[k];if(root.style.getPropertyValue('--'+k)!==value)root.style.setProperty('--'+k,value)}

@@ -25,10 +25,10 @@ export async function checkAlerts({page,lib,ready,upload,wav,manual,click,wait,s
  assert.equal(await page.inputValue('#frameText'),'mark');
  await click('toggleMark');await page.waitForFunction(()=>document.querySelector('#preview').textContent==='');
  await page.reload();await ready();assert.equal(await page.inputValue('#frameText'),'clean');
- await page.click('[data-go=output]');await page.selectOption('#frameText','caption');
+ await page.click('[data-go=output]');await page.selectOption('#frameText','caption');await click('drawerClose');
  await click('toggleMark');assert.equal(await page.inputValue('#frameText'),'both');
  await click('toggleMark');assert.equal(await page.inputValue('#frameText'),'caption');
- await page.selectOption('#frameText','clean');await page.click('#topBar .brand');
+ await page.click('[data-go=output]');await page.selectOption('#frameText','clean');await click('drawerClose');
  console.log('PASS default clean, mark and clean survive reload, caption selection preserved');
  await upload([wav('01-第一段',45,0),wav('02-第二段',8,0)],'join','星星邮局');
  await wait('title','星星邮局');
@@ -45,7 +45,7 @@ export async function checkAlerts({page,lib,ready,upload,wav,manual,click,wait,s
  await page.click('[data-go=output]');await click('recShort');await wait('outState','短录模式');
  await page.click('#topBar .brand');
  const base=[privateText,'想听雨声'];
- await paint(base);await click('choosePanel');await phase();
+ await paint(base);await click('choosePanel');await click('confirmPanel');await phase();
  await see('humanNotice');await wait('humanLines',privateText);
  assert(await page.isDisabled('#welcomeNow'));await wait('engineMode','待人工处理');
  assert((await page.title()).startsWith('等你处理'));

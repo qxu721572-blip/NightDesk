@@ -21,6 +21,10 @@ let page=await browser.newPage({viewport,locale:'zh-CN'}),expected='';
 const faults=[],calls=[];
 async function instrument(){
 page.setDefaultTimeout(12500);
+if(!process.argv.includes('--modes'))await page.addInitScript(()=>{
+ if(location.protocol!=='http:'||localStorage.getItem('nightdesk-view-05'))return;
+ localStorage.setItem('nightdesk-view-05','pro');localStorage.setItem('nightdesk-chat-taught-05','yes')
+});
 page.on('pageerror',e=>{faults.push(e.message);console.log('Page error',e.message)});
 page.on('dialog',d=>{
  if(expected&&d.message().includes(expected)){expected='';return d.accept()}
@@ -46,6 +50,7 @@ await page.addInitScript(()=>{
    pen.font='bold 23px Microsoft YaHei';pen.fillStyle='white';pen.fillText('互动消息区',18,54);
    pen.font='24px Microsoft YaHei';
    lines.forEach((text,i)=>{
+     if(text.startsWith('礼物行|')){pen.fillStyle='white';pen.fillText(text.slice(4),22,128+56*i);return}
      pen.fillStyle='#83d8e6';pen.fillText(['蓝天','小桃','流星','白云'][i]+'：',22,128+56*i);
      pen.fillStyle='white';pen.fillText(text,94,128+56*i)
    })
@@ -89,7 +94,24 @@ async function readScript(name,value,group){
 }
 async function run(){
  console.log('Workbench evidence',lib);
- await page.goto(origin);await ready();
+ await page.goto(origin);
+ if(process.argv.includes('--modes')){
+   const {checkModes}=await import('./modes.mjs');
+   return checkModes({page,click,upload,wav,wait,faults,calls,shot})
+ }
+ await ready();
+ if(process.argv.includes('--interaction')){
+   const {checkInteraction}=await import('./on-air.mjs');
+   return checkInteraction({page,click,upload,wav,wait,faults,calls,shot})
+ }
+ if(process.argv.includes('--cycle')){
+   const {checkCycles}=await import('./scene-cycle.mjs');
+   return checkCycles({page,click,upload,wav,wait,faults,calls,shot})
+ }
+ if(process.argv.includes('--scenes')){
+   const {checkScenes}=await import('./scenes.mjs');
+   return checkScenes({page,upload,wav,click,wait,calls,faults,shot,lib,accept:text=>{expected=text}})
+ }
  if(process.argv.includes('--soak')||process.argv.includes('--soak-smoke')){
    const {soak}=await import('./stability.mjs');
    await soak({page,upload,wav,click,wait,calls,faults,shot,seconds:process.argv.includes('--soak')?7260:70});
@@ -170,7 +192,7 @@ async function run(){
  await upload([wav('第一段',10),wav('第二段',7)],'join','星星邮局');
  await wait('title','星星邮局');
  await page.evaluate(()=>messages(['晚上好']));
- await click('choosePanel');await wait('lastRead','已有');await wait('phase','故事播放');
+ await click('choosePanel');await click('confirmPanel');await wait('lastRead','已有');await wait('phase','故事播放');
  assert.equal(await page.isDisabled('#chatRoom'),true);
  await page.evaluate(()=>messages(['晚上好','想听雨声','星光']));
  await wait('readList','星光');await wait('answerLine','希望这束星光');

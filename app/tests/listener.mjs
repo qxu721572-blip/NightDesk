@@ -26,9 +26,13 @@ const wait=(p,id,word)=>p.waitForFunction(([id,word])=>document.getElementById(i
 
 const proof=new URL('../evidence/listener-'+Date.now()+'/',import.meta.url);
 await mkdir(proof,{recursive:true});
-let lines=['你好啊','声音真好听','晚安'],reads=0;
+let lines=['你好啊','声音真好听','晚安'],reads=0,slowFrames=0;
 const desktop={dispose(){},async handle(op){
- if(op==='read'){reads++;return {messages:lines,lines:lines.length}}
+ if(op==='read'){
+   reads++;
+   if(slowFrames){slowFrames--;return {slow:true,engine:'PP-OCRv6',ms:727}}
+   return {messages:lines,lines:lines.length}
+ }
  if(op==='startReader'||op==='stopReader')return {ok:true};
  throw Error('unexpected device action')
 }};
@@ -51,6 +55,9 @@ const server=makeServer({desktop,ai,clips:()=>null,art:()=>null});
 let p;
 async function run(){
  await context.addInitScript(()=>{
+   if(location.protocol==='http:'){
+     localStorage.setItem('nightdesk-view-05','pro');localStorage.setItem('nightdesk-chat-taught-05','yes')
+   }
    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
    canvas.width=494;canvas.height=530;
    window.paint=lines=>{
@@ -84,7 +91,7 @@ async function run(){
    await wait(p,'choosePanel','同意 1 次');
    assert.equal(calls.length,0)
  }else assert.equal(await p.inputValue('#listenMode'),'local');
- await click('choosePanel');
+ await click('choosePanel');await click('confirmPanel');
  await wait(p,'lastRead','已有');
  for(const line of lines)assert((await p.textContent('#comments')).includes(line),'missing existing message: '+line);
  assert(await p.isVisible('#watchFrame'));
@@ -96,8 +103,19 @@ async function run(){
  await click('quickLocal');await p.waitForSelector('#play:visible:enabled',{timeout:40000});
  await click('play');await wait(p,'play','暂停');
  assert.equal(calls.length,0);
+ const checkSlow=process.argv.includes('--slow');
+ if(checkSlow)slowFrames=2;
  await paint(['晚安','你好呀',question,'声音好好听','加微信一起聊']);
+ if(checkSlow){
+   await p.waitForFunction(()=>document.getElementById('engineNote').textContent.includes('727')||track.readyState==='ended');
+   assert.equal(await p.evaluate(()=>track.readyState),'live',await p.textContent('#readerStatus'));
+   assert.equal(await p.locator('#readList li').count(),3);
+   assert.equal(await p.textContent('#statChat'),'0');
+   assert.equal(calls.length,0);
+   assert(!/undefined/.test(await p.textContent('#readerStatus')))
+ }
  await wait(p,'readList',question);
+ if(checkSlow){assert.equal(slowFrames,0);console.log('PASS 727 ms x2, same source recovered, one fresh batch, no quota spent on skipped frames')}
  if(rejected){
    await wait(p,'attentionList','服务失败');
    assert((await p.title()).startsWith('请检查'));

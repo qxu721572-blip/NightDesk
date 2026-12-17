@@ -127,7 +127,7 @@ export function editor({d,bind,refresh,apply,listVoices,abandon}){
  }
  function describe(){
   const current=k=>selected(k);
-  write('modeNote',keep?titleOf(keep)+'保留「'+nameOf(keep,d.status[keep].mode)+'」'+(d.status[keep].online?'，仍在线，使用前会确认费用。':'。'):'想先免费试试？选本机规则和 Windows 慧慧。');
+  write('modeNote',keep?titleOf(keep)+'保留「'+nameOf(keep,d.status[keep].mode)+'」'+(d.status[keep].online?'，仍在线，使用前会确认费用。':'。'):d.windowsAllowed?'想先免费试试？选本机规则和 Windows 慧慧。':'慧慧已关。可选已有试音或配置在线配音。');
   const chosen=kinds.filter(k=>k!==keep&&isOnline(current(k)));
   write('routeTip',chosen.length?(current('voice')==='breeze'&&keep!=='voice'?'可按需联网读取自己的音色。':'保存设置不会联网。')+(chosen.includes('text')?'发送前会让你核对内容。':'')+(chosen.includes('voice')?'语音只读你确认的回复，不替换故事原声。':''):'这次只设置本机功能，无需密钥。');
   write('setupNext',chosen.length?'继续':'使用本机设置');
@@ -139,7 +139,11 @@ export function editor({d,bind,refresh,apply,listVoices,abandon}){
   for(const k of kinds){
    $(k==='text'?'routeText':'routeVoice').hidden=keep===k;
    const want=preset?.[k]??((!keep&&s.revision===1&&k==='voice')?'windows':s[k].mode);
-   for(const i of $(root(k)).querySelectorAll('input'))i.checked=i.value===want;
+   const silence=k==='voice'&&keep!==k&&!d.windowsAllowed;
+   for(const i of $(root(k)).querySelectorAll('input')){
+     if(i.value==='windows')i.disabled=silence;
+     i.checked=i.value===(silence&&want==='windows'?'local':want)
+   }
    const input=$(spendLimit(k));input.min=String(Math.min(20,s[k].attempted+1));input.value=String(s[k].online&&s[k].budget>s[k].attempted?s[k].budget:Math.min(20,s[k].attempted+5))
   }
   $('setupTimbre').value=s.systemVoice;

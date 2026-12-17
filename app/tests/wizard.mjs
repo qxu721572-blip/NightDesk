@@ -73,6 +73,7 @@ try{
  const checkWidth=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'overflow');
  const checkVars=async()=>probe(await p.evaluate(()=>[document.documentElement.outerHTML,JSON.stringify(localStorage),JSON.stringify(sessionStorage),location.href]));
  const tab=async id=>{if(!await p.locator('#moreDesk').evaluate(n=>n.open))await p.click('#moreDesk summary');await p.click('[data-tab='+id+']')};
+ await p.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
  await p.goto(root);await wait('costBadge','外部 0 次');await wait('notice','未附带试音');
  await checkWidth();await screenshot('01-home');
  await click('quickAliVoice');await checkWidth();await screenshot('01-voice');
@@ -113,7 +114,7 @@ try{
  pass('unapproved synthesis remains a draft',requests.join(',')==='text,voice,text');
  await p.click('#comments [data-ai=voice]');await click('chargeYes');await p.waitForSelector('#comments [data-ai=armed]');
  pass('confirmed response queued, no automatic playback',requests.join(',')==='text,voice,text,voice'&&(await(await fetch(root+'/api/view')).json()).frame.phase==='idle');
- await click('skip');await tab('home');await click('setupTextAPI');await set('text','custom');await click('setupNext');
+ await click('drawerClose');await click('skip');await click('setupTextAPI');await set('text','custom');await click('setupNext');
  await p.fill('#textBase','https://127.0.0.1/v1');await p.fill('#textOwn','my-model');await click('detailsNext');
  await wait('setupMessage','HTTPS');pass('intranet address rejected before key entry',prompts.length===3);
  await p.fill('#textBase','https://text.example.org/v1');await inputKey('text');await click('detailsNext');await p.check('#setupConsent');

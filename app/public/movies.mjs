@@ -99,7 +99,7 @@ export function hasAudioTrack(video){
  for(const track of stream.getTracks())track.stop();
  return present
 }
-export function inspectFilm(file,checkAudio=false){
+export function inspectFilm(file,checkAudio=false,poster=false){
  return new Promise((resolve,reject)=>{
    const v=player(),url=URL.createObjectURL(file);
    const end=()=>{
@@ -109,7 +109,14 @@ export function inspectFilm(file,checkAudio=false){
          throw Error('视频无法解码。请选择能在本机 Edge 播放的 H.264 MP4 或 VP9 WebM。');
        if(checkAudio&&!hasAudioTrack(v))
          throw Error(file.name+' 没有可播放的音轨。请改选「角色动作」，或换带原声的故事视频。');
-       resolve({width:v.videoWidth,height:v.videoHeight,duration:v.duration})
+       const meta={width:v.videoWidth,height:v.videoHeight,duration:v.duration};
+       if(poster){
+         const c=document.createElement('canvas'),scale=Math.min(1,320/Math.max(meta.width,meta.height));
+         c.width=Math.max(1,Math.round(meta.width*scale));c.height=Math.max(1,Math.round(meta.height*scale));
+         c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+         meta.preview=c.toDataURL('image/jpeg',.84)
+       }
+       resolve(meta)
      }catch(e){reject(e)}
      finally{stop(v);URL.revokeObjectURL(url)}
    };

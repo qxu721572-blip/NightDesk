@@ -16,6 +16,7 @@ const startPage=async server=>{
  const p=await context.newPage();p.setDefaultTimeout(25000);
  p.on('pageerror',e=>faults.push(e.message));
  p.on('dialog',async d=>{faults.push('dialog');await d.dismiss()});
+ await p.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
  await p.goto('http://127.0.0.1:'+server.address().port);
  await p.waitForSelector('#quickPair:enabled');
  return p
@@ -111,7 +112,10 @@ try{
  const down=p.waitForEvent('download');await p.click('#exportActor');
  const artifact=await down,exported=join(proof,'export.ndrole');
  await artifact.saveAs(exported);assert.equal(await digest(packPath),await digest(exported));
- assert(await p.isDisabled('#rmActor'));await p.click('[data-page="casts"] [data-go="home"]');
+ assert(await p.isEnabled('#rmActor'));
+ p.removeAllListeners('dialog');p.once('dialog',d=>d.dismiss());
+ await p.click('#rmActor');assert.equal(await p.inputValue('#host'),last);assert(existsSync(packPath));
+ await p.click('[data-page="casts"] [data-go="home"]');
  await set('wanzhou');await p.waitForSelector('#preview svg');assert.equal(await p.locator('#preview video').count(),0);
  await p.click('#openActors');await p.selectOption('#pickActor',last);
  p.removeAllListeners('dialog');p.once('dialog',d=>d.accept());await p.click('#rmActor');

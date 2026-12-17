@@ -28,6 +28,7 @@ try{
    p.once('dialog',async d=>{question=d.message();await (accept?d.accept():d.dismiss())});
    await tile.locator('.removeRole').click();assert(question.includes(name),question)
  };
+ await p.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('nightdesk-view-05'))localStorage.setItem('nightdesk-view-05','pro')});
  await p.goto(url);await wait(3);
  if(process.env.ND_PROOF)await p.locator('#characterDesk').screenshot({path:join(process.env.ND_PROOF,'roles.png')});
  await erase('wanzhou',false);assert.equal(await cards.count(),3);

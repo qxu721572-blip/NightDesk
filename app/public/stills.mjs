@@ -1,24 +1,77 @@
-import {library} from './storage.mjs';
-import {characters} from './packs.mjs';
+import {inspectFilm} from './movies.mjs';
+import {library,filmFile} from './storage.mjs';
+import {characters,blankScene} from './packs.mjs';
 
 // A still is local artwork. Only its opaque ID and the usual cast fields travel with a frame.
 const originals=new Map();
-import {isStill} from './rolepack.mjs';
+export const scenery=s=>s?.kind==='scene-photo'||s?.kind==='scene-video';
+let current=null;
+function stopMotion(){
+ if(!current)return;
+ const {video,url}=current;current=null;
+ video.onended=video.onerror=null;video.pause();video.removeAttribute('src');video.load();video.remove();
+ URL.revokeObjectURL(url)
+}
+// Thumbnails never own a video tag. The active preview and canvas share one decoder.
+export function paintMotion(root,view){
+ if(root.id!=='preview')return;
+ const scene=view.scene,problem=document.getElementById('previewProblem');
+ const active=!view.film&&scene.kind==='scene-video'&&!['stopped','manual','error'].includes(view.phase);
+ if(current&&(!active||current.id!==scene.id||current.video.parentNode!==root)){
+   stopMotion();if(problem?.dataset.motion){problem.textContent='';delete problem.dataset.motion}
+ }
+ if(!active)return;
+ const paused=view.phase==='paused',loop=!(view.grouped&&['story','reply'].includes(view.phase));
+ if(current){
+   const video=current.video;
+   video.loop=loop;
+   if(paused&&!video.paused)video.pause();
+   else if(!paused&&current.paused)video.play().catch(video.onerror);
+   current.paused=paused;return
+ }
+ const entry=originals.get(scene.id);
+ if(!entry)return;
+ const video=document.createElement('video'),url=URL.createObjectURL(entry.file);
+ current={id:scene.id,video,url,paused};
+ video.className='motionBackdrop';video.playsInline=true;video.loop=loop;video.muted=video.defaultMuted=true;
+ const failure=()=>{
+   if(current?.video!==video||!problem)return;
+   problem.dataset.motion='true';problem.textContent='动态背景无法播放，当前显示封面。请检查原片。'
+ };
+ video.onerror=failure;root.prepend(video);video.src=url;if(!paused)video.play().catch(failure)
+}
+import {isStill,isBackdrop} from './rolepack.mjs';
 export {isStill};
 export function forgetStill(id){
- const old=originals.get(id);if(old)URL.revokeObjectURL(old.url);
+ if(current?.id===id)stopMotion();
+ const old=originals.get(id);if(old?.url)URL.revokeObjectURL(old.url);
  originals.delete(id)
 }
+export function backdropImage(id){
+ if(current?.id===id&&current.video.readyState>=2)return current.video;
+ return originals.get(id)?.img
+}
 export function stillFile(id){return originals.get(id)?.file}
-export function stillURL(id){return originals.get(id)?.url}
+export function stillURL(id){const entry=originals.get(id);return entry?.url||entry?.img.src}
 export async function openStill(entry){
  const {file,id,name}=entry;
- if(!isStill(id)||typeof name!=='string'||!name.trim()||name.length>12||/[<>\u0000-\u001f]/.test(name)||!(file instanceof Blob))throw Error('图片资料不完整，请重新导入。');
+ const background=scenery(entry);
+ if(!(background?isBackdrop(id):isStill(id))||typeof name!=='string'||!name.trim()||name.length>12||/[<>\u0000-\u001f]/.test(name)||!(file instanceof Blob))throw Error('图片资料不完整，请重新导入。');
+ if(entry.kind==='scene-video'){
+   if(!filmFile(file))throw Error('动态背景请使用 MP4、WebM、MOV 或 M4V。');
+   if(!entry.meta)entry.meta=await inspectFilm(file,false,true);
+   const {preview,width,height,duration}=entry.meta;
+   if(!preview?.startsWith('data:image/jpeg;base64,')||!(width>0&&height>0&&Number.isFinite(duration)&&duration>0))throw Error('视频背景信息不完整，请重新导入。');
+   const img=new Image();img.src=preview;await img.decode();
+   forgetStill(id);originals.set(id,{file,img,wide:width>height});
+   return {...blankScene,id,name,kind:entry.kind,style:'picture',duration}
+ }
  const type=await imageFormat(file);
  const img=new Image(),url=URL.createObjectURL(file.slice(0,file.size,type));
  img.src=url;
  try{await img.decode()}catch{URL.revokeObjectURL(url);throw Error('图片未能打开，请检查原文件。')}
- forgetStill(id);originals.set(id,{file,url,wide:img.naturalWidth>img.naturalHeight});
+ forgetStill(id);originals.set(id,{file,url,img,wide:img.naturalWidth>img.naturalHeight});
+ if(background)return {...blankScene,id,name,kind:entry.kind,style:'picture'};
  return {...characters[0],id,name,photo:true,author:'本机图片',license:'自行确认素材授权',persona:'一张静态画面，安静陪伴原声故事。'}
 }
 async function imageFormat(file){

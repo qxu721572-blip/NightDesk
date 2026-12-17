@@ -93,6 +93,6 @@ export class StoryFilms {
 // DOM media stays local. The heartbeat contains only the public story state.
 export function programView(radio){
  const v=radio.snapshot();
- v.film=radio.port.films.view(radio);
+ v.film=radio.actor.id==='nd-backdrop'?null:radio.port.films.view(radio);
  return v
 }
