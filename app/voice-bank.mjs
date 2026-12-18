@@ -23,8 +23,8 @@ export function loadVoiceBank(file){
    if(type!=='nightdesk-voice'||version!==1||typeof name!=='string'||!/^[\p{Script=Han}]{1,8}$/u.test(name)||
       !Array.isArray(actors)||!actors.length||actors.length>16||!actors.every(a=>typeof a==='string'&&/^[a-z][a-z0-9-]{1,30}$/.test(a))||
       !Array.isArray(clips)||!clips.length||clips.length>240)throw Error();
-   const bank=new Map(),names=new Map(),welcomes=[],previous=[];
-   for(const {line,audio,welcome,oldId,nickname} of clips){
+   const bank=new Map(),names=new Map(),cues={},welcomes=[],previous=[];
+   for(const {line,audio,welcome,oldId,nickname,cueFor} of clips){
      if(!welcomeLine(line)||bank.has(line)||names.has(line))throw Error();
      const clip={kind:'recording',audio,seconds:duration(audio)};
      if(nickname){
@@ -33,6 +33,10 @@ export function loadVoiceBank(file){
        continue
      }
      bank.set(line,clip);
+      if(cueFor!==undefined){
+        if(!welcomeLine(cueFor)||Object.hasOwn(cues,cueFor))throw Error();
+        cues[cueFor]=line
+      }
      if(welcome){
        if(welcomes.length>=10||!actors.includes('nd-backdrop')||oldId&&!/^r-[0-9a-f]{20}$/.test(oldId))throw Error();
        welcomes.push({line,file:{name:'voice-'+(welcomes.length+1)+'.wav',bytes:audio}});
@@ -41,7 +45,7 @@ export function loadVoiceBank(file){
    }
    const applies=id=>actors.includes(id);
    return {
-     info:{name,actors,lines:[...bank.keys()],greetings:welcomes.map(x=>x.line),names:names.size,previous},
+     info:{name,actors,lines:[...bank.keys()],greetings:welcomes.map(x=>x.line),names:names.size,previous,cues},
      welcomes:{type:'nightdesk-welcome',version:1,lines:welcomes},
      host:id=>applies(id)?name:'',
      get:(id,line)=>applies(id)?bank.get(line):undefined,

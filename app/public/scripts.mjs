@@ -87,7 +87,7 @@ export function scriptBook(env){
    refresh()
  }
  const sourceList=type=>{
-   if(type==='recording')return phrases.filter(p=>p.actor===r.actor.id).map(p=>[p.id,p.line]);
+   if(type==='recording')return phrases.filter(p=>director.acceptsPhrase(p)).map(p=>[p.id,p.line]);
    if(type==='story')return stories.filter(playable).map(s=>[s.id,s.title]);
    if(type==='actor')return actors.map(a=>[a.id,a.name]);
    if(type==='group')return Object.keys(examples).map(k=>[k,groups[k]]);
@@ -244,7 +244,7 @@ export function scriptBook(env){
    }catch(e){if(work===task){put('scriptStatus',e.message);notify(e.message)}}
    finally{if(work===task){work=null;preparingEnd=''}refresh()}
  }
- const nextGroup=()=>r.index+1<r.queue.length?'bridge':'end';
+ const nextGroup=()=>r.nextIndex>=0?'bridge':'end';
  function cancelEnding(reason){
    if(!preparingEnd&&!r.pending?.atEnd)return;
    if(preparingEnd)halt();
@@ -272,7 +272,7 @@ export function scriptBook(env){
  }
  function tick(){
    refresh();
-   if(closed||!director.canSpeak||live.pendingHuman||r.phase!=='story'||r.muted||work||r.canSkip||r.swap||r.part!==r.story.clips.length-1||!r.clip.canReply)return;
+   if(closed||live.manualHold||live.captureMode==='review'||!director.canSpeak||live.pendingHuman||r.phase!=='story'||r.muted||work||r.canSkip||r.swap||r.part!==r.story.clips.length-1||!r.clip.canReply)return;
    const group=nextGroup(),left=r.clip.duration-r.position();
    if(!book.auto[group]||!book.lines[group].length||left>20||director.block()||r.active.scriptTried===group)return;
    r.active.scriptTried=group;

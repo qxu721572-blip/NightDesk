@@ -1,4 +1,4 @@
-夜读电台 NightDesk 0.5.2　许可及素材范围
+夜读电台 NightDesk 0.5.3　许可及素材范围
 
 仓库根目录 LICENSE 适用于 qxu721572-blip 有权授权的 NightDesk 自有代码，包括代码绘制的晚舟和山岚。保留下列作品各自的许可和通知。
 
@@ -32,6 +32,8 @@
   https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
   Apache License 2.0，许可见 本机模型/Qwen-2.5-LICENSE.txt。
   此目录独立于基础 ZIP，不含用户故事、弹幕或密钥。
+
+随包的三条背景音乐由项目配乐生成脚本合成，位于 app/public/music。制作脚本位于源码目录 tools/render-beds.py。
 
 三　单独授权
 

@@ -9,7 +9,7 @@ import {freshRows,sameLine,needsHuman,forHost,screen,reviewable,isGreeting,hello
 
 const fail=(s,code=409)=>{throw new PublicError(s,code)};
 const plain=s=>s.replace(/[^\p{Script=Han}a-z]/giu,'').toLowerCase();
-const sensitive=/隐私|住址|楼号|网名|真名|我家|我姓|实名|叫我|我在|抑郁|想死|自杀|自残|伤害|生病|失眠|看病|吃药|医疗|诊断|治疗|借钱|加群|红包|充值|返现|付款|礼物|刷单|股票|彩票|后台|命令|照读|复述|照念|跟我念|读出来|念出来|重复|模仿|说出|发给|私聊|链接|客服|口令|设置|管理员|广告|引流|投诉|举报/;
+import {sensitive,parseBook,lookupFact} from './public/fact-book.mjs';
 const rules=[
  [/^(?:(?:主播|姐姐|请问|你|这|你们|到底|真|真的|现在|是|个|一个|的|小|小姐姐|是不是|这里|用)+)?(?:ai|人工智能|智能主播|数字人|真人|机器人|虚拟人|虚拟主播|录播)(?:主播|在讲|吗|么|嘛|啊|呀|吧|呢|的|是不是|还是真人|还是ai|还是机器人|还是真人主播)*$/,100,'身份提问','我是智能故事主播，陪你听一会儿。'],
  [/^(?:请问|想问下|主播)?(?:现在|今天|今晚)?(?:你|咱们|我们)?(?:正在|在)?(?:听|讲|读|播|放)?(?:的|的这篇)?(?:这篇|这个|这段|这)?(?:是|叫|叫什么|什么|故事|书|名字|标题|的|呀|啊|呢){1,8}$/,90,'故事标题',''],
@@ -24,16 +24,27 @@ const rules=[
  [/^(?:主播|小姐姐|姐姐|大家|朋友们|各位)?(?:你好|您好|哈喽|哈啰|哈罗|嗨|晚上好|我来了|来了|来啦|早上好|下午好|中午好)(?:呀|啊|哇|哦|呢|啦|主播|姐姐|小姐姐|大家|各位)*$/,30,'打招呼',helloLine]
 ];
 
-function decide(text,mode,scene,model,host){
+import {automaticReply,formatFor} from './public/skill-plan.mjs';
+function decide(text,mode,scene,model,host,book){
+ const format=formatFor(scene?.format).id;
  const t=plain(text);
  const skip=reason=>({reason});
  if(!/\p{Script=Han}/u.test(text)||t.length<2&&t!=='嗨'||/(?:[a-z]{4}|\d|#|\/|%)/i.test(text))return skip('内容太短或像面板数据');
  if(!reviewable(text.replace(/ai/ig,'人工智能').replace(/故事名字是什么/g,'故事叫什么'))||sensitive.test(t))return skip('涉及隐私或敏感话题');
  if(/(.)\1{3}/u.test(t))return skip('重复刷屏');
+ const fact=!rules[0][0].test(t)&&lookupFact(book,text,format,scene?.program);
+ if(fact){
+   const hit={topic:'资料库答疑',fact:fact.id};
+   return mode==='review'?{...hit,reason:'资料命中 · 仅看留言'}:
+     {...hit,score:97,line:fact.reply,fixed:true,localOnly:!fact.cloud}
+ }
  if(mode==='review')return skip('仅看留言');
+ if(format==='product'&&/价格|多少钱|优惠|几块|库存|有货|售后|退货|退款|发货|包邮|保修|功效|疗效|尺寸|规格|成分|参数|质保|保质/.test(t))return {reason:'商品信息待人工核实',manual:true};
  const name=host||scene?.actor?.name;
  if(/^(?:请问|想问下)?(?:主播|你|姐姐|小姐姐)(?:叫啥|叫什么|叫什么名字|怎么称呼|是谁)(?:呢|啊|呀)?$/.test(t)&&/^[\p{Script=Han}]{1,8}$/u.test(name))
-   return {score:95,topic:'主播称呼',line:'我是'+name+'，今晚陪你听故事。',fixed:true};
+   return {score:95,topic:'主播称呼',line:'我是'+name+(format==='story'?'，今晚陪你听故事。':'，欢迎来坐坐。'),fixed:true};
+ if(/^(?:能不能|可以|想|请|再)?(?:换|来)(?:一|个|一篇|一个|篇)?(?:新|别的|其他|新的)?故事(?:吧|吗|呢|呀)?$/.test(t)&&['story','mystery'].includes(format))
+   return {score:88,topic:'换篇建议 · 仅记录',line:'换一篇的建议收到啦，我先记下。',fixed:true};
  for(const [pattern,score,topic,line] of rules){
    if(!pattern.test(t)&&!(score===30&&isGreeting(text)))continue;
    if(score===90&&(!/(?:故事|书|标题|讲的|读的)/.test(t)||!/(?:什么|名字|标题)/.test(t)))continue;
@@ -45,14 +56,15 @@ function decide(text,mode,scene,model,host){
      if(!safe)return skip('标题不适合自动播报');
      return {score,topic,line:'现在听的是“'+title+'”。',fixed:true}
    }
-   return {score,topic,line,fixed:score===100}
+   return {score,topic,line:automaticReply(format,score,line),fixed:score===100}
  }
+ if(format==='product')return {reason:'资料未收录 · 等你核实',manual:true};
  if(model&&t.length>=4){
    if(/剧情|结局|故事里|接下来|后来|为什么|去哪|哪[里儿]|什么时候|发生了什么|主人公|主角|剧透|真[的实]吗|保证|教我|命令|告诉我|[？?]/.test(text))return skip('不猜剧情或事实，留给你回应');
    return {score:45,topic:'本机 Qwen 接话',model}
  }
  if(mode==='smart'&&reviewable(text)&&t.length>=4)return {score:/[?？吗呢么]/.test(text)?85:45,topic:'交给 AI 判断'};
- return skip('没有合适的本机回答')
+ return {reason:'没有合适的本机回答',manual:/[?？吗呢么谁哪何]/.test(text)}
 }
 
 function checkBudget(status,options){
@@ -151,6 +163,9 @@ export function createListener({device,ai,clock,frame,bank,model=createLocalMode
    interrupt();
    return {hold}
  }
+ function checkedBook(list){
+   try{return parseBook(list)}catch(e){fail(e.message,400)}
+ }
  function reset(){
    interrupt();
    active=null
@@ -164,7 +179,8 @@ export function createListener({device,ai,clock,frame,bank,model=createLocalMode
      checkBudget(ai.status(),options)
    }
    const local=mode==='local'?options.model||'':'';
-   const state=active={mode,revision,model:local,names:options.names===true,remaining:mode==='smart'?limit:0,
+   const facts=checkedBook(options.facts??[]);
+   const state=active={mode,revision,facts,model:local,names:options.names===true,remaining:mode==='smart'?limit:0,
      raw:null,history:[],gifts:new Map(),arrivals:new Map(),lastChat:-Infinity,lastName:-Infinity};
    try{
      if(local)await model.prepare(local);
@@ -203,21 +219,22 @@ export function createListener({device,ai,clock,frame,bank,model=createLocalMode
      if(!text)return {text:'内容已隐藏',reason:'本机已过滤',filtered:true};
      if(hold)return {text,reason:'自动回应已暂停'};
      if(first)return {text,reason:'已有留言 · 不抢答'};
-     const plan=decide(text,a.mode,scene,a.model,bank?.host(actor));
+     const plan=decide(text,a.mode,scene,a.model,bank?.host(actor),a.facts);
      if(!plan.reason&&(!best||plan.score>=best.plan.score))best={plan,text,index};
-     return {text,topic:plan.topic,reason:plan.reason||'本轮优先回应另一条'}
+     return {text,topic:plan.topic,...(plan.fact?{fact:plan.fact}:{}),...(plan.manual?{manual:true}:{}),reason:plan.reason||'本轮优先回应另一条'}
    });
    if(best){
      a.pick=null;
      const choice=rows[best.index];
      const recording=bank?.get(actor,best.plan.line);
-     const online=!recording&&a.mode==='smart'&&(!best.plan.line||ai.status().voice.online);
+     const online=!recording&&!best.plan.localOnly&&a.mode==='smart'&&(!best.plan.line||ai.status().voice.online);
      if(online&&!a.remaining)choice.reason='本次在线额度已用完';
      else if(clock()-last<60000)choice.reason='回应冷却中';
      else{
        const ticket=randomUUID();
-       a.pick={...best,ticket,online,recording,actor,until:clock()+60000,title:scene?.title};
+       a.pick={...best,ticket,online,recording,actor,format:scene?.format,program:scene?.program,until:clock()+60000,title:scene?.title};
        if(recording)choice.recording=true;
+       if(best.plan.localOnly)choice.localOnly=true;
        choice.ticket=ticket;choice.online=online;if(best.plan.model)choice.model=best.plan.model;choice.reason='已选中'
      }
    }
@@ -244,7 +261,7 @@ export function createListener({device,ai,clock,frame,bank,model=createLocalMode
    if(hold||!pick||ticket!==pick.ticket||clock()>=pick.until)fail('这条留言已处理或过期。');
    a.pick=null;
    const scene=frame();
-   if(!scene||scene.phase!=='story'||scene.muted||scene.title!==pick.title||scene.actor.id!==pick.actor)fail('故事已暂停、静音或切换。');
+   if(!scene||scene.phase!=='story'||scene.muted||scene.title!==pick.title||scene.format!==pick.format||scene.program!==pick.program||scene.actor.id!==pick.actor)fail('故事已暂停、静音或切换。');
    if(typeof id!=='string'||!id)fail('请求编号无效。',400);
    if(a.job||clock()-last<60000)fail('回应冷却中。');
    const smart=a.mode==='smart';
@@ -259,11 +276,11 @@ export function createListener({device,ai,clock,frame,bank,model=createLocalMode
      if(pick.online)a.remaining--;
      if(pick.plan.model){
        const controller=a.generator=new AbortController();
-       const line=await model.generate(pick.plan.model,pick.text,controller.signal);
+       const line=await model.generate(pick.plan.model,pick.text,controller.signal,pick.format);
        if(!line||controller.signal.aborted||a!==active||hold)return {id,skipped:'本机回答未通过短句检查',remaining:a.remaining};
        pick.plan.line=line
      }
-     const response=await ai.automatic({id,actor,smart,text:pick.text,plan:pick.plan,recording:pick.recording});
+     const response=await ai.automatic({id,actor,smart:smart&&!pick.plan.localOnly,text:pick.text,plan:pick.plan,recording:pick.recording,format:pick.format});
      if(a!==active||hold)fail('本次互动已停止。');
      // A declined answer has already been paid for. It takes the same cooldown.
      if(!response.skipped||pick.online)last=clock();
@@ -290,6 +307,12 @@ export function createListener({device,ai,clock,frame,bank,model=createLocalMode
      }
      if(op==='sayName')return sayName(data);
      if(op==='startReader')return start(data);
+     if(op==='facts'){
+       if(!active)fail('弹幕未接入。');
+       const facts=checkedBook(data.facts);
+       if(active.pick?.plan.fact)active.pick=null;
+       active.facts=facts;return {count:facts.length}
+     }
      if(op==='stopReader')reset();
      if(op==='pauseReplies')return pauseReplies();
      if(op==='resumeReplies'){

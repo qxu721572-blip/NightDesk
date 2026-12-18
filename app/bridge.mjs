@@ -98,7 +98,7 @@ export function createBridge(){
       if(buf.length<4||buf.readUInt32BE(0)!==0x1a45dfa3)throw Error();
       await guarded();if(!alive(h)||!valid())throw Error();
       const p=h.child=engine(['-protocol_whitelist','pipe','-threads','2','-probesize','1500000','-analyzeduration','380000','-f','webm','-i','pipe:0',
-       '-vf','scale=720:1280:flags=fast_bilinear',...codec,...mux,'pipe:1']);
+       '-vf',"scale='if(gt(iw,ih),1280,720)':'if(gt(iw,ih),720,1280)':flags=fast_bilinear,setsar=1",...codec,...mux,'pipe:1']);
       const failChild=()=>{if(alive(h))close('本机转码失败，节目源已断开。')};
       p.on('error',failChild);p.on('exit',failChild);p.stdin.on('error',failChild);p.stdout.on('error',failChild);
       p.stdout.on('data',b=>{

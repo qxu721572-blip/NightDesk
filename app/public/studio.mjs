@@ -40,7 +40,7 @@ export function newStudio(opts){
  function render(){
   status();trial.set();
   for(const id of ['quickPhrases','phrases'])$(id).replaceChildren();
-  const current=phrases.filter(p=>p.actor===r.actor.id);
+  const current=phrases.filter(p=>director.acceptsPhrase(p));
   if(!current.length)$('phrases').textContent='当前角色暂无预录短句。';
   for(const p of current){
     const disabled=busy||r.canSkip||['stopped','ended','manual','error'].includes(r.phase)||!a.length(p.key);

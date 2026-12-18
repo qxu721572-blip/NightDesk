@@ -27,6 +27,7 @@ export function channels({studio,radio:r,sound,playable,go,bind,notify,director:
  <p class="note">请在可信编码器的原生设置面板操作。这里不接收真实地址或密钥，网页、备份、日志都没有推流凭据输入框。观看、预告或分享链接不能推流。</p>
  <h3>2　从电台接收节目</h3>
  <p class="note">若使用 OBS，请先在首页准备一篇故事。回到「专业控制 → 接入直播」并关闭独立节目窗，在 OBS 中添加「媒体源」，取消「本地文件」，把下方的临时本机地址填到「输入」。只保留这个来源的声音，关掉重复的桌面声和麦克风。没有 OBS？可以改走上面的官方工具接窗。</p>
+ <label>编码器画幅<select id="encoderAspect"><option value="landscape">横屏 · 1280 × 720</option><option value="portrait">竖屏 · 720 × 1280</option></select></label>
  <label class="check"><input type="checkbox" id="allowBridge">我同意仅把有权使用的节目交给这台电脑上的一个编码器。</label>
  <div class="row wrap"><button id="relayStart" class="main" disabled>生成临时本机地址</button><button id="relayStop" disabled>断开本机节目源</button></div>
  <div id="relayBox" hidden><label>只填到媒体源「输入」，不是推流地址<input id="relayURL" autocomplete="off" readonly></label><button id="relaySelect">选中地址，再按 Ctrl+C</button></div>
@@ -52,18 +53,25 @@ export function channels({studio,radio:r,sound,playable,go,bind,notify,director:
      signal:AbortSignal.timeout(op==='probe'?16000:9000),keepalive:op==='stop'});
   const out=await result.json();if(!result.ok)throw Error(out.error||'本机节目源不可用。');return out
  }
+ $('encoderAspect').onchange=()=>{
+   const shape=$('liveShape');
+   shape.value=shape.value.replace(/^(landscape|portrait)/,$('encoderAspect').value);
+   shape.onchange()
+ };
  function update(){
+  $('encoderAspect').value=$('liveShape').value.split('-')[0];
+  $('encoderAspect').disabled=starting||!!bridge||!!feed.native||!!feed.live;
   const live=feed.live,windowLive=monitor(),s=sound.mix;
   const have=playable(r.story),target=targets[current];
   const v=live?.getVideoTracks()||[],a=live?.getAudioTracks()||[];
-  const video=v.length===1&&v[0].readyState==='live'&&v[0].enabled&&feed.canvas.width===720&&feed.canvas.height===1280;
+  const video=v.length===1&&v[0].readyState==='live'&&v[0].enabled&&((feed.canvas.width===720&&feed.canvas.height===1280)||(feed.canvas.width===1280&&feed.canvas.height===720));
   const audio=a.length===1&&a[0].readyState==='live'&&a[0].enabled&&s.routed&&!r.muted;
   const run=(feed.native?.width&&!r.muted||windowLive&&video&&audio)&&have&&!forbidden();
   put('platformStatus',current==='local'?'仅本机 · 没有连接任何直播平台':target.label+' · 账号与直播权限未核验，未连接。只有你点击链接才会打开官网。');
   put('checkStory',have?'故事已就绪 · '+r.story.title:'故事未准备，先返回排练选故事。');
   const size=feed.native;
-  put('checkVideo',size?.width?'独立窗口 · '+size.width+' × '+size.height:windowLive&&video?'备用网页 · 竖屏 720 × 1280':'未打开独立窗口');
-  put('checkSound',r.muted?'总静音中，请先核对声音。':windowLive&&audio?'备用网页出声，主控不重复播放。':'声音从主控播放，只保留一份音源。');
+  put('checkVideo',size?.width?'独立窗口 · '+size.width+' × '+size.height:windowLive&&video?'备用网页 · '+feed.canvas.width+' × '+feed.canvas.height:'未打开独立窗口');
+  put('checkSound',r.muted?'总静音中，请先核对声音。':s.delivery?'独立送声 · '+s.delivery+'。请在直播工具中核对音源电平。':s.monitorMuted?'本机监听已关。请确认直播接收的是独立音轨。':windowLive&&audio?'备用网页出声，主控不重复播放。':'声音从主控播放，只保留一份音源。');
   put('checkReady',run?'本机画面已就绪，请短录检查声音。未核验直播工具采集或平台接收。':'仅检查本机状态，未登录或检测平台。');
   $('relayProbe').disabled=probing||!!bridge||starting||forbidden();
   $('relayStart').disabled=probing||starting||!!bridge||!$('allowBridge').checked||forbidden()||!have||windowLive||!!feed.native;
@@ -106,7 +114,7 @@ export function channels({studio,radio:r,sound,playable,go,bind,notify,director:
      if(!s.active||s.id!==h.id)return disconnect(s.note||'本机地址已失效。',true);
      if(s.linked){
        $('relayBox').hidden=true;$('relayURL').value='';
-       emit(h);put('relayState',s.flowing?'已连接一个本机读取端 · 720×1280，H.264 + AAC。请在编码器查看画面和音量。未连接平台。':'一个本机读取端已连接。正在检查画音轨…')
+       emit(h);put('relayState',s.flowing?'已连接一个本机读取端 · '+feed.canvas.width+'×'+feed.canvas.height+'，H.264 + AAC。请在编码器查看画面和音量。未连接平台。':'一个本机读取端已连接。正在检查画音轨…')
      }else put('relayState','请在 '+s.expires+' 秒内添加媒体源。只能有一个本机读取端，暂停或急停后需重新生成。');
      h.timer=setTimeout(()=>poll(h),s.linked?1100:460)
    }catch{if(h===bridge)disconnect('本机编码或回环连接异常，已断开。')}

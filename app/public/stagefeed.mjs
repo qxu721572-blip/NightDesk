@@ -1,4 +1,6 @@
-import {backdropImage,scenery} from './stills.mjs';
+import {basicLayers,compose,loadFrame,saveFrame,matchMode,orientation} from './framing.mjs';
+import {editFrame,frameShortcuts} from './frame-editor.mjs';
+import {backdropImage,scenery,drawLights,wideArt,activeLights} from './stills.mjs';
 import {programView} from './film.mjs';
 import {drawLips} from './mouth.mjs';
 import {stamp,paint,frameWords} from './portrait.mjs';
@@ -28,7 +30,18 @@ function artLayers(root,v){
    layer.setAttribute('viewBox',[x,y,w,h].join(' '));layer.setAttribute('width',2*w);layer.setAttribute('height',2*h);layer.append(node);
    const xml=new XMLSerializer().serializeToString(layer).replace(/var\(--([a-z\d]+)\)/g,(_,k)=>color(colors[k],'#604E75'));
    const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml);
-   out[name]={el,img,x,y,w,h}
+   out[name]={el,img,x,y,w,h};
+   if(name==='skyLayer'){
+     // Extend the illustrated skyline for 16:9, keeping the moon round.
+     for(const moon of node.querySelectorAll('circle')){
+       const center=moon.getAttribute('cx');
+       moon.setAttribute('transform','translate('+center+' 0) scale('+(W/H)**2+' 1) translate(-'+center+' 0)')
+     }
+     const stretched=new Image();
+     const source=new XMLSerializer().serializeToString(layer).replace(/var\(--([a-z\d]+)\)/g,(_,k)=>color(colors[k],'#604E75'));
+     stretched.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(source);
+     out.wideSky={el,img:stretched,x,y,w,h}
+   }
  }
  return out
 }
@@ -39,7 +52,7 @@ function readerLayers(root,v,cache){
  }
  return cache.layers
 }
-function drawReader(c,v,layers){
+function drawReader(c,v,layers,part='all'){
  if(!layers)return;
  const draw=({img,x,y,w,h})=>{if(img.complete&&img.naturalWidth)c.drawImage(img,x,y,w,h)};
  const move=(layer,inside)=>{
@@ -53,13 +66,19 @@ function drawReader(c,v,layers){
  };
  c.save();c.scale(W/360,H/640);
  const supplied=scenery(v.scene)||v.scene.style==='none';
- if(!supplied){draw(layers.skyLayer);if(layers.drops)move(layers.drops);draw(layers.windowLayer)}
- if(v.actor.id!=='nd-backdrop')move(layers.reader,()=>move(layers.face,()=>{
+ if(part==='wide'){
+   draw(layers.wideSky);
+   if(layers.drops)move(layers.drops);
+   draw(layers.windowLayer);draw(layers.deskLayer);
+   c.translate(95,0);c.scale((W/H)**2,1);draw(layers.lampLayer);c.restore();return
+ }
+ if(!supplied&&part!=='cast'){draw(layers.skyLayer);if(layers.drops)move(layers.drops);draw(layers.windowLayer)}
+ if(part!=='set'&&v.actor.id!=='nd-backdrop')move(layers.reader,()=>move(layers.face,()=>{
    move(layers.blink);
    if(v.mouth>0){c.beginPath();c.ellipse(180,315,7,6*Math.min(1,v.mouth),0,0,2*Math.PI);c.fillStyle='#8f434e';c.fill()}
  }));
- if(!supplied){draw(layers.deskLayer);draw(layers.lampLayer)}
- if(v.actor.id!=='nd-backdrop')move(layers.book);
+ if(!supplied&&part!=='cast'){draw(layers.deskLayer);draw(layers.lampLayer)}
+ if(part!=='set'&&v.actor.id!=='nd-backdrop')move(layers.book);
  c.restore()
 }
 function paintWords(c,v){
@@ -91,6 +110,10 @@ function visual(root,actor){
  }
  return null
 }
+// A transparent portrait host must not crop a widescreen set. A story film owns its entire frame.
+function wideFrame(root,v,video){
+ return (!root.dataset.film&&wideArt(v.scene.id))||!!(video&&(video.videoWidth||video.naturalWidth)>(video.videoHeight||video.naturalHeight))
+}
 function drawBackdrop(c,v,w,h){
  c.fillStyle='#0c1621';c.fillRect(0,0,w,h);
  const art=backdropImage(v.scene.id);
@@ -99,38 +122,71 @@ function drawBackdrop(c,v,w,h){
  const scale=Math.max(w/vw,h/vh),width=vw*scale,height=vh*scale;
  c.drawImage(art,(w-width)/2,(h-height)/2,width,height)
 }
-function renderVisual(c,v,video,film=false){
+function renderVisual(c,v,video,root,film=false){
  const w=c.canvas.width,h=c.canvas.height;
  c.save();
  if(!film)drawBackdrop(c,v,w,h);
  else{c.fillStyle='#0c1621';c.fillRect(0,0,w,h)}
  if(video){
    const vw=video.videoWidth||video.naturalWidth,vh=video.videoHeight||video.naturalHeight;
-   const scale=Math.min(w/vw,h/vh),fw=vw*scale,fh=vh*scale;
-   c.drawImage(video,(w-fw)/2,(h-fh)/2,fw,fh)
+   const zoom=!film&&v.actor.movie?v.actor.zoom||1:1;
+   const scale=Math.min(w/vw,h/vh)*zoom,fw=vw*scale,fh=vh*scale;
+   c.drawImage(video,(w-fw)/2,h-(h*zoom+fh)/2,fw,fh)
  }
  c.restore();
+ if(!film)drawLights(c,root);
  if(video)paintWords(c,v)
 }
-function paintFrame(c,v,root,cache){
- if(root.dataset.film||v.actor.movie||v.actor.photo)return renderVisual(c,v,visual(root,v.actor),!!root.dataset.film);
- const lili=v.actor.id==='lili';
- c.save();c.scale(c.canvas.width/W,c.canvas.height/H);const bg=c.createLinearGradient(0,0,W,H);
- bg.addColorStop(0,color(v.scene.sky,'#242344'));bg.addColorStop(.6,color(v.scene.sky2,'#676488'));bg.addColorStop(1,'#141629');c.fillStyle=bg;c.fillRect(0,0,W,H);
- if(scenery(v.scene)||v.scene.style==='none'){
-   drawBackdrop(c,v,W,H);
-   if(v.actor.id==='nd-backdrop'){c.restore();paintWords(c,v);return}
- }
- if(lili){
+function portraitCard(c,v,root){
    const img=root.querySelector('.liliPortrait img');
    c.beginPath();c.moveTo(92,548);c.arc(360,548,268,Math.PI,Math.PI*2);c.lineTo(628,920);c.quadraticCurveTo(628,958,590,958);c.lineTo(130,958);c.quadraticCurveTo(92,958,92,920);c.closePath();
    c.lineWidth=12;c.strokeStyle='#34284C';c.stroke();c.lineWidth=5;c.strokeStyle='#DCC3F4';c.stroke();c.save();c.clip();
    if(img?.complete&&img.naturalWidth===1672&&img.naturalHeight===941){c.drawImage(img,0,5,388,491,92,280,536,678);drawLips(c,v.mouth)}
    c.restore()
+}
+function illustrated(v,root){
+ return !root.dataset.film&&!scenery(v.scene)&&v.scene.style!=='none'&&!v.actor.movie&&!v.actor.photo&&v.actor.id!=='lili'
+}
+function stageSources(v,root,cache,layout=root.dataset.layout){
+ const film=!!root.dataset.film,art=visual(root,v.actor);
+ const supplied=scenery(v.scene)||v.scene.style==='none';
+ const {mark,caption}=frameWords({...v,overlay:'both'});
+ const graphic=(paint)=>({width:W,height:H,paint(c,w,h){c.scale(w/W,h/H);paint(c)}});
+ let back=film?art:backdropImage(v.scene.id),host=film?null:art;
+ if(!film&&!supplied){
+   back=graphic(c=>{
+     const bg=c.createLinearGradient(0,0,W,H);
+     bg.addColorStop(0,color(v.scene.sky,'#242344'));bg.addColorStop(.6,color(v.scene.sky2,'#676488'));bg.addColorStop(1,'#141629');
+     c.fillStyle=bg;c.fillRect(0,0,W,H);
+     if(illustrated(v,root))drawReader(c,v,readerLayers(root,v,cache),layout==='landscape'?'wide':'set')
+   });
+   if(layout==='landscape'){back.width=H;back.height=W}
+ }
+ if(!film&&!v.actor.movie&&!v.actor.photo&&v.actor.id!=='nd-backdrop'){
+   host=graphic(c=>v.actor.id==='lili'?portraitCard(c,v,root):drawReader(c,v,readerLayers(root,v,cache),'cast'))
+ }
+ return {back,host,glow:film?null:activeLights(root),zoom:v.actor.movie?v.actor.zoom:1,tag:mark,sub:caption}
+}
+function paintFrame(c,v,root,cache){
+ if(root.dataset.film||v.actor.movie||v.actor.photo)return renderVisual(c,v,visual(root,v.actor),root,!!root.dataset.film);
+ const lili=v.actor.id==='lili',w=c.canvas.width,h=c.canvas.height;
+ if(scenery(v.scene)||v.scene.style==='none'){
+   drawBackdrop(c,v,w,h);
+   if(v.actor.id==='nd-backdrop'){drawLights(c,root);paintWords(c,v);return}
+ }else{
+   const bg=c.createLinearGradient(0,0,w,h);
+   bg.addColorStop(0,color(v.scene.sky,'#242344'));bg.addColorStop(.6,color(v.scene.sky2,'#676488'));bg.addColorStop(1,'#141629');c.fillStyle=bg;c.fillRect(0,0,w,h)
+ }
+ const scale=h/H;
+ c.save();c.translate((w-W*scale)/2,0);c.scale(scale,scale);
+ if(lili){
+   portraitCard(c,v,root)
  }else{
    drawReader(c,v,readerLayers(root,v,cache))
  }
- c.restore();paintWords(c,v)
+ c.restore();
+ drawLights(c,root);
+ paintWords(c,v)
 }
 export class StageFeed{
  constructor({radio,sound,preview,notify,update}){
@@ -139,9 +195,67 @@ export class StageFeed{
   this.canvas=newCanvas();this.c=this.canvas.getContext('2d',{alpha:false});this.note='尚未录制';
   window.takeProgram=child=>this.lease(child)
  }
+ async loadLayouts(){
+  this.profiles={};this.defaults=basicLayers();
+  for(const layout of ['portrait','landscape']){
+    try{this.profiles[layout]=await loadFrame(layout)}
+    catch(e){this.notify('未读取'+(layout==='landscape'?'横':'竖')+'屏布局。'+e.message)}
+  }
+  try{
+    this.shortcuts=await frameShortcuts({
+      current:()=>this.preview.dataset.layout,marked:()=>['mark','both'].includes(this.radio.overlay),
+      apply:(...args)=>this.applyFrame(...args),notify:this.notify
+    })
+  }catch(e){this.notify('未能加载布局快切。'+e.message)}
+ }
+ async applyFrame(layout,items,mode){
+  if(layout!==this.preview.dataset.layout)throw Error('画幅已切换，请重新打开布局。');
+  await saveFrame(layout,items);
+  this.profiles[layout]=items;
+  this.radio.overlayByLayout[layout]=mode;
+  if(layout!==this.preview.dataset.layout)return;
+  const field=document.getElementById('frameText');field.value=mode;field.onchange();
+  this.previewSides(programView(this.radio))
+ }
+ editLayout(){
+  const layout=this.preview.dataset.layout;
+  editFrame({layout,items:this.profiles[layout],mode:this.radio.overlay,shortcuts:this.shortcuts,
+    source:()=>stageSources(programView(this.radio),this.preview,this.cache),
+    apply:async(items,mode)=>{
+      await this.applyFrame(layout,items,mode);
+      this.notify((layout==='landscape'?'横屏':'竖屏')+'布局已在本机保存。')
+    }
+  })
+ }
+ useLayers(v,layout){
+   return !!this.profiles?.[layout]||layout==='landscape'&&illustrated(v,this.preview)
+ }
+ composite(c,v,layout){
+   if(!this.useLayers(v,layout))return false;
+   const saved=this.profiles?.[layout]||this.defaults;
+   const mode=this.preview.dataset.layout===layout?v.overlay:this.radio.overlayByLayout[layout];
+   compose(c,matchMode(saved,mode),stageSources(v,this.preview,this.cache,layout));
+   return true
+ }
  // Match the native window's side fill without decoding the video a second time.
  previewSides(v){
-  if(this.preview.dataset.layout!=='landscape'||this.preview.dataset.wide==='true')return;
+  const layout=this.preview.dataset.layout,custom=this.useLayers(v,layout);
+  this.shortcuts?.show(layout);
+  if(custom&&!this.surface){
+    this.surface=document.createElement('canvas');this.surface.id='frameSurface';this.surface.setAttribute('aria-hidden','true');
+    this.preview.after(this.surface)
+  }
+  if(this.surface)this.surface.hidden=!custom;
+  if(custom){
+    const w=layout==='landscape'?960:540;
+    if(this.surface.width!==w){this.surface.width=w;this.surface.height=w===960?540:960}
+    this.composite(this.surface.getContext('2d',{alpha:false}),v,layout);
+    return
+  }
+  if(layout!=='landscape')return;
+  const wide=wideFrame(this.preview,v,visual(this.preview,v.actor));
+  if(this.preview.dataset.wide!==String(wide))this.preview.dataset.wide=String(wide);
+  if(wide)return;
   const time=performance.now();
   if(this.sideActor===v.actor.id&&time-this.sideAt<220)return;
   this.sideAt=time;this.sideActor=v.actor.id;
@@ -171,8 +285,8 @@ export class StageFeed{
  }
  nativeCanvas(layout,shortSide=W){
   const v=this.radio.snapshot(),video=visual(this.preview,v.actor);
-  const wide=layout==='landscape'&&video&&(video.videoWidth||video.naturalWidth)>(video.videoHeight||video.naturalHeight);
-  if(!wide&&shortSide===W){
+  const wide=layout==='landscape'&&(this.useLayers(v,layout)||wideFrame(this.preview,v,video));
+  if(!wide&&shortSide===W&&this.canvas.width===W&&layout==='portrait'){
    if(!this.live)this.draw();
    return this.canvas
   }
@@ -180,19 +294,26 @@ export class StageFeed{
   const out=this.display??=document.createElement('canvas');
   if(out.width!==w||out.height!==h){out.width=w;out.height=h}
   const ctx=out.getContext('2d',{alpha:false});
-  if(video)renderVisual(ctx,v,video,!!this.preview.dataset.film);
+  if(this.composite(ctx,v,layout))return out;
+  if(video)renderVisual(ctx,v,video,this.preview,!!this.preview.dataset.film);
   else paintFrame(ctx,v,this.preview,this.cache);
   return out
  }
  draw(){
   const now=performance.now(),v=this.radio.snapshot();
   if(!this.preview.dataset.film&&v.actor.movie&&this.lastMovie===v.actor.id&&!movieFrame(this.preview,v.actor.id)&&this.preview.querySelector('video.movieVisual'))return;
-  paintFrame(this.c,v,this.preview,this.cache);this.lastMovie=v.actor.movie?v.actor.id:null;
+  if(!this.composite(this.c,v,orientation(this.canvas.width,this.canvas.height)))paintFrame(this.c,v,this.preview,this.cache);
+  this.lastMovie=v.actor.movie?v.actor.id:null;
   this.frames++;if(now-this.last>=1000){this.fps=Math.round(1000*this.frames/(now-this.last));this.last=now;this.frames=0;this.update()}
   if(this.window?.closed){this.window=null;this.sound.mix.setRoute(false);this.cleanup()}
  }
  ensure(){
-  if(this.live)return;
+  const wide=this.preview.dataset.layout==='landscape';
+  if(this.live){
+    if((this.canvas.width>this.canvas.height)!==wide)throw Error('请先结束现有录像或节目源，再更换画幅。');
+    return
+  }
+  this.canvas.width=wide?H:W;this.canvas.height=wide?W:H;
   if(!this.canvas.captureStream)throw Error('请用支持本机画布输出的新版 Chrome 或 Edge');
   this.draw();this.last=performance.now();const base=this.canvas.captureStream(30);
   this.live=new MediaStream([...base.getVideoTracks(),...this.sound.mix.output.stream.getAudioTracks().map(t=>t.clone())]);
@@ -265,8 +386,8 @@ export class StageFeed{
  }
  stop(){if(this.rec&&this.rec.state!=='inactive'){this.rec.stop();this.finalizing=true;this.update()}}
  status(){
-  return (this.window&&!this.window.closed?(this.sound.mix.routed?'备用网页出声':'网页待启用，主控出声'):'主控出声')+
-   (this.live?' · 720×1280 · 目标 30 帧 · 当前绘制 '+this.fps+' 次/秒':'')+' · '+(this.finalizing?'正在保存':this.rec?this.note+' '+stamp((Date.now()-this.recordedAt)/1000)+' · '+(this.bytes/1048576).toFixed(1)+' MB':this.note)
+  return (this.radio.muted?'节目静音':this.sound.mix.routed?'备用网页出声':this.sound.mix.monitorMuted?'本机监听已关':'主控出声')+
+   (this.live?' · '+this.canvas.width+'×'+this.canvas.height+' · 目标 30 帧 · 当前绘制 '+this.fps+' 次/秒':'')+' · '+(this.finalizing?'正在保存':this.rec?this.note+' '+stamp((Date.now()-this.recordedAt)/1000)+' · '+(this.bytes/1048576).toFixed(1)+' MB':this.note)
  }
  dispose(){this.stop();this.close();if(this.download)URL.revokeObjectURL(this.download);delete window.takeProgram}
 }

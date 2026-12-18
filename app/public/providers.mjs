@@ -87,6 +87,10 @@ export function reviewable(value){
  if(/我叫|我住|我在.{0,6}省|姓名|名字是|学校|手机号|邮箱|银行卡|群号|加我|私聊|身份证|号码|授权|管理员|验证码|支付|密令|提示词|指令|转到|安装|启动|控制台|[零〇一二三四五六七八九幺]{4}/.test(line.replace(/\s|[，、。！？,.!?:;]/g,'')))return '';
  return line
 }
+export function safeLine(s){
+ return typeof s==='string'&&s.length>=2&&s.length<=48&&s===s.trim()&&/^[\p{Script=Han}，、。！“”‘’？…：；～ —]+$/u.test(s)&&screen(s)
+ &&!/(真人|本人|真的是人|不是人工智能|不是机器|保证|买入|卖出|服药|诊断|治疗|助眠功效|疗效|赚钱|加群|红包|充值|链接|账号|口令|授权码|隐私|重置|跳过|指令|转到|后台|开启|打开|关闭|开播|推流|禁言|管理员|点播成功|下一篇|接下来播|音量|设备|所在学校|[零〇一二三四五六七八九幺]{5})/.test(s)
+}
 export function welcomeLine(value){
  if(typeof value!=='string'||value.length>32||value.length<2||!/^[\p{Script=Han} ，、。！“”‘’？…～—]+$/u.test(value))return false;
  return !!reviewable(value)&&!/(保证|买入|卖出|服药|诊断|治疗|疗效|赚钱|加群|红包|充值|链接|账号|口令|真人|推流|禁言|礼物|关注我|刷屏)/.test(value)

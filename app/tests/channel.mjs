@@ -102,17 +102,17 @@ try{
   assert.equal((await fetch(url)).status,409);await wait('relayState','已连接一个本机读取端');
   assert.equal(await page.inputValue('#relayURL'),'');return {url,done,chunks}
  };
- local=await sendLoopback();const a=await start(local);await page.waitForTimeout(3600);await click('play');await wait('phase','已暂停');await a.done;
+ local=await sendLoopback();const a=await start(local);await page.waitForTimeout(3600);await click('drawerClose');await click('play');await wait('phase','已暂停');await a.done;
  assert.equal((await fetch(a.url)).status,404);
  const input=Buffer.concat(a.chunks);assert(input.length>10000);assert.equal(input.toString('ascii',0,3),'FLV');
  await writeFile(file('local.flv'),input);
- function inspect(input){
+ function inspect(input,width=720,height=1280){
  const run=(exe,args)=>spawnSync(exe,args,{input,windowsHide:true,maxBuffer:10000000,timeout:10000});
  const check=run('ffprobe',['-v','error','-protocol_whitelist','pipe','-f','flv','-i','pipe:0','-count_frames','-show_entries','stream=width,height,codec_type,codec_name,sample_rate,channels,nb_read_frames','-of','json']);
  assert.equal(check.status,0);
  const streams=JSON.parse(check.stdout).streams;
  assert.equal(streams.length,2);const video=streams.find(s=>s.codec_type==='video'),audio=streams.find(s=>s.codec_type==='audio');
- assert.equal(video.codec_name,'h264');assert.equal(video.width,720);assert.equal(video.height,1280);assert(video.nb_read_frames>40);
+ assert.equal(video.codec_name,'h264');assert.equal(video.width,width);assert.equal(video.height,height);assert(video.nb_read_frames>40);
  assert.equal(audio.codec_name,'aac');assert.equal(audio.sample_rate,'48000');assert.equal(audio.channels,2);
  const pcm=run('ffmpeg',['-v','error','-protocol_whitelist','pipe','-f','flv','-i','pipe:0','-vn','-ac','1','-ar','16000','-f','s16le','pipe:1']).stdout;
  let sum=0;for(let i=0;i<pcm.length;i+=2)sum+=(pcm.readInt16LE(i)/32768)**2;
@@ -124,8 +124,13 @@ try{
  assert(Math.abs(metrics.seconds-metrics.received.seconds)<.25);
  pass('实际媒体源 → 本机编码器 → 127.0.0.1 RTMP 接收进程 → 音画独立解码。媒体未离开本机。');
  pass('真节目源解码通过 H.264 720×1280、单路 AAC 立体声、非静音。单读取、防浏览器取流、暂停失效。');
- await click('play');await wait('phase','故事播放');const b=await start();assert.notEqual(a.url,b.url);
- await click('stop');await wait('phase','急停锁定');await b.done;assert.equal((await fetch(b.url)).status,404);
+ await tab('channels');await page.selectOption('#encoderAspect','landscape');
+ assert.match(await page.inputValue('#liveShape'),/^landscape/);
+ await click('drawerClose');await click('play');await wait('phase','故事播放');await tab('channels');const b=await start();assert.notEqual(a.url,b.url);
+ await wait('relayState','1280×720');await page.waitForTimeout(2100);
+ await click('drawerStop');await wait('phase','急停锁定');await b.done;assert.equal((await fetch(b.url)).status,404);
+ metrics.wide=inspect(Buffer.concat(b.chunks),1280,720);
+ pass('横屏本机节目源解码 1280×720，保留声音。');
  pass('新地址不复用，急停切断编码源，不再接受读取。');
  assert.equal(failed.length,0);assert.deepEqual(errors,[]);pass('未登录、未外联、未启用麦克风。')
 }finally{

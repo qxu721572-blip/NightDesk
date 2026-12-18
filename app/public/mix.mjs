@@ -10,10 +10,15 @@ export class LocalMix{
    this.mic=c.createGain();this.mic.gain.value=0;this.mic.connect(this.output);
    this.micVolume=c.createGain();this.micVolume.gain.value=.7;this.micVolume.connect(this.mic);
    sound.lanes.mic=this.micVolume;this.generation=0;this.muted=false;
-   this.source=null;this.input=null;this.pending=false;this.routed=false
+   this.source=null;this.input=null;this.pending=false;this.routed=false;this.monitorMuted=false;this.delivery=''
  }
- setRoute(toWindow){this.routed=!!toWindow;this.speakers.gain.value=this.routed?0:1}
- mute(flag){this.muted=!!flag;this.audition.gain.value=flag?0:1;this.mic.gain.value=this.input&&!flag?1:0}
+ updateMonitor(){
+  this.speakers.gain.value=this.routed||this.monitorMuted?0:1;
+  this.audition.gain.value=this.muted||this.monitorMuted?0:1
+ }
+ setRoute(toWindow){this.routed=!!toWindow;this.updateMonitor()}
+ setMonitorMuted(flag){this.monitorMuted=!!flag;this.updateMonitor()}
+ mute(flag){this.muted=!!flag;this.updateMonitor();this.mic.gain.value=this.input&&!flag?1:0}
  async openMic(allowed,refresh){
   if(!allowed()||this.pending||this.input)return;
   if(!navigator.mediaDevices?.getUserMedia)throw Error('当前浏览器不支持本机麦克风输入');

@@ -78,11 +78,14 @@ export function storyManifest(story){
  }))})
 }
 export function mapClips(manifest,media){
- const used=new Map();
+ const used=new Map(),last=new Map(manifest.segments.map(c=>[c.file,c]));
  const clips=manifest.segments.map(c=>{
    const m=media.get(c.file);
-   if(!m||c.end>m.duration+.00001||Math.abs(c.start-(used.get(c.file)||0))>.00001)throw Error('录音缺失、越界或断点不连续：'+c.file);
-   used.set(c.file,c.end);return {...c,duration:c.end-c.start,key:m.key}
+   // A 24 kHz file previously decoded at 44.1 kHz can end one sample earlier.
+   // Only reconcile the final audio boundary. Internal cuts and video use the original checks.
+   const end=m&&!manifest.video&&last.get(c.file)===c&&Math.abs(c.end-m.duration)<=1/24000?m.duration:c.end;
+   if(!m||end<=c.start||end>m.duration+.00001||Math.abs(c.start-(used.get(c.file)||0))>.00001)throw Error('录音缺失、越界或断点不连续：'+c.file);
+   used.set(c.file,end);return {...c,end,duration:end-c.start,key:m.key}
  });
  for(const [file,x] of media)if(!used.has(file)||Math.abs(used.get(file)-x.duration)>.00001)throw Error('素材未完整覆盖：'+file);
  return clips

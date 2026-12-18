@@ -1,0 +1,9 @@
+{
+  "id":"./","start_url":"./","scope":"./",
+  "name":"NightDesk 手机导播","short_name":"NightDesk","lang":"zh-Hans",
+  "display":"standalone","theme_color":"#0a1019","background_color":"#0a1019",
+  "icons":[
+    {"src":"./icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"./icon-512.png","type":"image/png","sizes":"512x512"}
+  ]
+}

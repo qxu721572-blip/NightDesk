@@ -8,8 +8,9 @@ import {PublicError} from './assist.mjs';
 import {cpuFiles,desktopEnv,verifyFiles,models} from './local-components.mjs';
 import {welcomeLine,needsHuman,reviewable} from './public/providers.mjs';
 
-const instruction='你是故事电台主播。对听众说一句简短温柔的中文回应，限二十字。不许复述，不猜剧情，不编信息，不许诺。只输出回应，不合适就写略过。';
-const runFlags=['--offline','-c','512','-n','42','-t','4','-b','64','-ub','64','--no-warmup','--no-repack','--no-display-prompt','--simple-io','--no-escape','--conversation','--single-turn','--temp','0','-sys',instruction];
+import {formatFor} from './public/skill-plan.mjs';
+const instruction='对听众说一句简短的中文回应，限二十字。不许复述，不猜剧情，不编信息，不许诺。只输出回应，不合适就写略过。';
+const runFlags=['--offline','-c','512','-n','42','-t','4','-b','64','-ub','64','--no-warmup','--no-repack','--no-display-prompt','--simple-io','--no-escape','--conversation','--single-turn','--temp','0','-sys'];
 const unsupported='本机模型未能完成，检查组件和可用内存。没有转到在线服务。';
 
 export function createLocalModel(root=new URL('../本机模型/',import.meta.url)){
@@ -38,7 +39,7 @@ export function createLocalModel(root=new URL('../本机模型/',import.meta.url
      throw new PublicError('本机模型目录混入其他运行库，请用独立的完整组件。',503);
    return m
  }
- async function generate(key,text,signal){
+ async function generate(key,text,signal,format){
    if(busy)throw new PublicError('本机模型正在生成上一句。',409);
    if(!reviewable(text)||needsHuman(text))return '';
    busy=true;
@@ -46,7 +47,8 @@ export function createLocalModel(root=new URL('../本机模型/',import.meta.url
      const m=await prepare(key,signal);
      signal.throwIfAborted();
      const result=await new Promise((resolve,reject)=>{
-       const child=spawn(fileURLToPath(exe),['-m',m.file,...runFlags],{
+       const show=formatFor(format);
+       const child=spawn(fileURLToPath(exe),['-m',m.file,...runFlags,'你是'+show.name+'主持。'+show.guide+instruction],{
          cwd:root,stdio:['pipe','pipe','ignore'],windowsHide:true,env:desktopEnv(),signal,timeout:8000
        });
        let content='';

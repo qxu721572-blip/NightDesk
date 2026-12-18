@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1019">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>NightDesk · 手机导播</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="../app/public/frame-editor.css">
+<link rel="stylesheet" href="./mobile.css">
+</head>
+<body>
+<header class="mast">
+ <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M25 20.5A12 12 0 1 1 11.5 6 12 12 0 0 0 25 20.5Z"/><path d="M18 5v7m5-10v13m5-9v5"/></svg>NightDesk<span>手机导播</span></div>
+ <label class="platform"><select id="platform" aria-label="目标平台"><option value="wx">微信视频号</option><option value="dy">抖音</option><option value="bili">哔哩哔哩</option></select></label>
+</header>
+<noscript>请用能运行 JavaScript 的浏览器打开手机导播。</noscript>
+<main id="desk" inert>
+ <section class="monitor" aria-label="节目预览">
+  <div class="line monitorHead"><div id="state" role="status">准备画面</div><span id="recClock"></span><button id="airStop" hidden>停推</button><span class="spacer"></span>
+   <select id="aspect" aria-label="画幅"><option value="landscape">横屏 16∶9</option><option value="portrait">竖屏 9∶16</option></select>
+  </div>
+  <div id="monitorBox"><canvas id="program" width="1280" height="720" aria-label="节目画面"></canvas></div>
+  <div class="line meta"><strong id="title">湖畔夜色</strong><span id="elapsed">00:00</span><span class="meter" aria-hidden="true"><b id="level"></b></span></div>
+  <input class="seek" type="range" id="scrub" min="0" max="1000" value="0" aria-label="节目进度" disabled>
+  <div class="transport">
+   <button id="play" class="primary"><i data-icon="play"></i><span>播放</span></button>
+   <button id="next" class="square" aria-label="下一条"><i data-icon="next"></i></button>
+   <button id="layout"><i data-icon="layers"></i>布局</button>
+   <button id="clean"><i data-icon="expand"></i>纯画面</button>
+  </div>
+  <div data-frame-shortcuts hidden role="group" aria-label="布局快切"></div>
+  <div class="quick">
+   <button id="mic" aria-pressed="false"><i data-icon="mic"></i><span>麦克风关</span></button>
+   <button id="cue" disabled><i data-icon="wave"></i>插播</button>
+   <button id="record" aria-pressed="false"><i data-icon="rec"></i><span>录制</span></button>
+  </div>
+  <div id="take" hidden class="take">
+   <video playsinline controls id="replay" hidden></video>
+   <div class="line"><span id="takeInfo" class="spacer"></span><button id="watch">回看</button><a download id="save">保存</a><button id="share" hidden>分享</button><button id="discard">移除</button></div>
+  </div>
+  <p id="issue" role="alert" hidden></p>
+ </section>
+ <section class="tools">
+  <nav aria-label="导播工具">
+    <button data-pane="queue" aria-pressed="true">节目单</button><button data-pane="scene">画面</button><button data-pane="sound">声音</button><button data-pane="onair">开播</button>
+  </nav>
+  <section id="queue" class="pane">
+   <div class="line"><b id="count">0 条</b><select id="order" aria-label="播放方式"><option value="loop">顺序循环</option><option value="once">播完停止</option><option value="one">单条循环</option></select><span class="spacer"></span><button class="em" data-file="listFiles">＋ 添加节目</button></div>
+   <input type="file" multiple hidden id="listFiles" accept="audio/*,video/*">
+   <ol id="items"></ol>
+   <button class="drop" id="empty" data-file="listFiles"><i data-icon="add"></i><strong>从手机选择音频或视频</strong><span>可以多选，按节目单顺序播放</span></button>
+   <p id="emptyNote">想先看看效果？点播放，试听内置的湖景和配乐。</p>
+  </section>
+  <section id="scene" class="pane" hidden>
+   <div class="fileLine"><div><strong>背景</strong><span id="backInfo"></span></div><button data-file="backFile">换背景</button><button id="delBack">移除</button></div>
+   <input type="file" hidden id="backFile" accept="image/png,image/jpeg,image/webp,video/*">
+   <div class="fileLine"><div><strong>主持人</strong><span id="hostInfo"></span></div><button data-file="hostFile">选形象</button><button id="delHost">移除</button></div>
+   <input type="file" hidden id="hostFile" accept="image/png,image/jpeg,image/webp,video/*">
+   <div class="line"><button id="camera" aria-pressed="false"><i data-icon="camera"></i><span>本人出镜</span></button><button id="turn" hidden>翻转</button><span class="spacer"></span><button id="arrange" class="em">编辑图层</button></div>
+   <p>可选图片或无声循环的视频。节目视频优先作背景，主持人和贴图保留。相机取代主持人，关掉后恢复形象。</p>
+   <div class="fxRow" role="group" aria-label="手动礼物光效">
+    <button data-glow="firefly" aria-pressed="false">萤火</button>
+    <button data-glow="stars" aria-pressed="false">星光</button>
+    <button data-glow="shower" aria-pressed="false">流星雨</button>
+    <button id="endFx" disabled>结束</button>
+   </div>
+   <p>手动播放 8 秒光效。手机端不自动读取平台礼物。</p>
+   <label class="check"><input type="checkbox" id="mark">显示 AI 辅助标识</label>
+   <label class="check"><input type="checkbox" id="showLine">显示现场字幕</label>
+   <div class="line"><input id="lineText" type="text" maxlength="70" placeholder="输入一行字幕" aria-label="现场字幕"><button id="sendLine">上屏</button><button id="clearLine">清空</button></div>
+  </section>
+  <section id="sound" class="pane" hidden>
+   <div class="fileLine"><div><strong>背景音乐</strong><span id="bedInfo"></span></div><button data-file="bedFile">本地音乐</button><button id="delBed">移除</button></div>
+   <input type="file" hidden accept="audio/*" id="bedFile">
+   <label class="line">配乐<select id="music" class="spacer"><option value="waterlight">渡口灯影</option><option value="lantern">雾中脚步</option><option value="sundown">转角汽水</option><option value="local" disabled>我的音乐</option><option value="off">关闭</option></select></label>
+   <div class="mix">
+    <label>节目音量<input id="mainGain" type="range" min="0" max="100"><output></output></label>
+    <label>背景音乐<input id="musicGain" type="range" min="0" max="100"><output></output></label>
+    <label>说话时音乐<input id="duckGain" type="range" min="0" max="100"><output></output></label>
+    <label>插播音量<input id="cueGain" type="range" min="0" max="100"><output></output></label>
+   </div>
+   <label class="check"><input id="silent" type="checkbox">只关闭本机监听</label>
+   <p>录制和直推仍有节目声。用屏幕采集开播时请保留监听，以免观众也静音。麦克风仅送入录制和直推。</p>
+   <div class="fileLine"><div><strong>欢迎语与插播</strong><span id="cueInfo"></span></div><button data-file="cueFiles">添加录音</button></div>
+   <input type="file" multiple hidden accept="audio/*" id="cueFiles">
+   <ol id="cues"></ol>
+   <label class="line">定时欢迎<select id="welcome" class="spacer"><option value="0">关闭</option><option value="3">每 3 分钟</option><option value="5">每 5 分钟</option><option value="10">每 10 分钟</option><option value="20">每 20 分钟</option></select></label>
+   <p>按顺序轮播。到时间时暂停节目，插播结束后从原位继续。</p>
+  </section>
+  <section id="onair" class="pane" hidden>
+   <div id="platformHelp"></div>
+   <div class="preflight" id="preflight"></div>
+   <label class="line">屏幕采集<select class="spacer" id="fit"><option value="screen">同向时铺满手机</option><option value="fixed">保持节目原比例</option></select></label>
+   <p id="fitHelp"></p>
+   <button class="block em" id="cast">切到纯画面 · 轻触返回</button>
+   <p>屏幕采集会把通知和控制界面一起播出。先开勿扰，结束采集再退出纯画面。检查授权及 AI 标识，使用平台允许的直播类型。</p>
+   <details id="nativePush" hidden open>
+    <summary>手机直推 · RTMP / RTMPS</summary>
+    <p>在平台取得本场的外部推流权限后，粘贴地址和推流码。如果是完整推流链接，只填第一行。请保持前台运行，离开应用会停推。</p>
+    <label class="stack">服务器或完整推流地址<input id="pushServer" type="password" autocomplete="off" spellcheck="false" placeholder="rtmps://… 或 rtmp://…"></label>
+    <label class="stack">推流码<input id="pushKey" type="password" autocomplete="off" spellcheck="false" placeholder="完整链接无需另填"></label>
+    <button id="pushGo" class="block primary">开始手机直推</button>
+    <p id="pushInfo" role="status">未发送。地址和密钥仅本次使用。</p>
+   </details>
+   <details id="direct">
+    <summary>有 WHIP 推流地址</summary>
+    <p>仅用于服务方明确提供的 HTTPS WHIP 入口。普通 RTMP 地址、直播间链接和账号密码都不能填在这里。连接后发送当前节目画面和混音，服务商可能收费。</p>
+    <label class="stack">推流地址<input id="endpoint" type="password" autocomplete="off" spellcheck="false" placeholder="https://…"></label>
+    <label class="stack">访问令牌（如需）<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="仅用于本次连接"></label>
+    <button id="connect" class="block">开始发送节目</button>
+    <p id="outgoing" role="status">未连接。地址和令牌不会保存。</p>
+   </details>
+   <details><summary>使用手机推流工具</summary>
+    <p>平台批准外部推流后，把该场的 RTMP 地址和密钥填入支持的推流工具。仅在允许共享屏幕时选择屏幕采集，同时采集设备声音，再回到这里播放并打开纯画面。</p>
+    <div class="links" id="references"></div>
+   </details>
+  </section>
+  <footer><span id="storeState">仅在本机处理</span><span id="sleep">前台运行</span></footer>
+ </section>
+</main>
+<div id="hint" role="status" hidden></div>
+<div id="sources" aria-hidden="true"></div>
+<script type="module" src="./mobile.mjs"></script>
+</body>
+</html>

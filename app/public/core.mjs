@@ -22,6 +22,10 @@ export class Radio{
   this.phase=this.queue.length?'paused':'idle'
  }
  get clip(){return this.story.clips[this.part]}
+ get nextIndex(){
+  if(this.index+1<this.queue.length)return this.index+1;
+  return this.loopQueue&&this.queue.length?0:-1
+ }
  get busy(){return this.phase==='story'||this.phase==='reply'}
  get canSkip(){return !!this.reply||!!this.pending||!!this.waiting}
  get cursor(){return this.index+':'+this.part}
@@ -34,7 +38,7 @@ export class Radio{
   for(let k=this.part;k<clips.length-1&&!clips[k].canReply;k++)next+=clips[k+1].duration;
   const speaking=this.phase==='reply'||(this.phase==='story'&&this.mode==='host');
   const idle=!this.busy;
-  return {actor:this.actor,grouped:!!this.grouped,scene:this.temporaryScene||this.cycleScene||this.scene,overlay:this.overlay,title:this.story.title,phase:this.phase,welcome:!!this.reply?.welcome,status:this.phase==='reply'?(this.reply?.status||phases.reply):phases[this.phase],mode:this.mode,
+  return {actor:this.actor,grouped:!!this.grouped,scene:this.temporaryScene||this.cycleScene||this.scene,overlay:this.overlay,title:this.story.title,phase:this.phase,welcome:!!this.reply?.welcome&&this.reply.occasion!=='host',status:this.phase==='reply'?(this.reply?.status||phases.reply):phases[this.phase],mode:this.mode,
     action:this.phase==='reply'?(this.reply?.motion||'speak'):this.phase==='story'?(this.clip?.action||'listen'):this.phase==='ended'?'close':'idle',
     caption:this.phase==='reply'?(this.reply?.line||''):this.phase==='manual'?(this.port.mix?.input?'真人接管 · 麦克风已开启':'真人接管 · 本机人声已暂停'):this.phase==='stopped'?'已急停':this.phase==='ended'?'故事到这里就结束了。':this.clip?.caption||'',
     source:this.phase==='manual'?(this.port.mix?.input?'真人麦克风 · 主持人已开启':'真人接管 · 未开启麦克风'):this.phase==='stopped'?'已停止输出':this.phase==='reply'?(this.reply?.label||'本地合成回复试音'):this.story.source==='empty'?'等待导入':this.story.source==='missing'?'缺少本机录音':this.story.source==='film'?'故事视频 · 自带原声':this.story.source==='sample'?'示例合成语音':'已导入录音 · 原声直放',
@@ -87,7 +91,7 @@ export class Radio{
   if(ok && this.pending && this.pending.actor===this.actor.id&&!change){
     const request=this.pending;this.pending=null;
     if(request.ready&&(request.recorded||(!this.providers.failText&&!this.providers.failVoice))){
-      if(!request.welcome)this.lastReply=this.now();
+      if(!request.welcome&&request.occasion!=='gift')this.lastReply=this.now();
       this.reply=request;
       this.groups=this.groups.filter(x=>x.id!==request.id);
       return this.start('reply',request.clip)
@@ -100,7 +104,11 @@ export class Radio{
   if(this.swap&&(this.swap.when==='segment'||!this.clip))this.applySwap();
   if(!this.clip){
     this.clearComments();
-    if(this.index+1<this.queue.length){this.index++;this.part=0;this.offset=0;this.tell('NEXT_STORY')}
+    const next=this.nextIndex;
+    if(next>=0){
+      this.index=next;this.part=0;this.offset=0;
+      this.tell('NEXT_STORY',{wrapped:next===0})
+    }
     else{this.phase='ended';this.port.quiet?.();this.tell('PROGRAM_END');return true}
   }
   if(paused){this.phase='paused';this.tell('PAUSE');return true}

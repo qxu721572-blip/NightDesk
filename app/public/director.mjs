@@ -8,6 +8,7 @@ export class Director{
  get bankName(){return this.bank?.actors.includes(this.radio.actor.id)?this.bank.name:''}
  get canSpeak(){return !!this.bankName||this.windowsAllowed}
  get recordingNames(){return !!this.bankName&&this.bank.names>0}
+ acceptsPhrase(p){return p.actor===this.radio.actor.id||!!(p.bankId&&this.bankName&&this.bank.greetings.includes(p.line))}
  hasRecording(line){return !!this.bankName&&this.bank.lines.includes(line)}
  get example(){return this.bank?.lines.includes(helloLine)?helloLine:this.bank?.lines.find(line=>!this.bank.greetings.includes(line))}
  previewing=false;
@@ -236,12 +237,14 @@ export class Director{
  }
  queueRecorded(p){
   const r=this.radio;if(r.canSkip||['manual','stopped','ended','error'].includes(r.phase))throw Error('有待播内容，或当前不可插话');
-  const duration=this.sound.length(p.key);if(!(duration>0&&duration<=10))throw Error('请准备十秒内的原声短句');
-  if(p.actor!==r.actor.id)throw Error('这条预录不属于当前角色');
+  const speed=p.speed??1;
+  if(!Number.isFinite(speed)||speed<.8||speed>1.2)throw Error('短句语速超出范围。');
+  const duration=this.sound.length(p.key);if(!(duration>0&&duration<=10&&duration/speed<=10))throw Error('请准备十秒内的原声短句');
+  if(!this.acceptsPhrase(p))throw Error('这条预录不属于当前角色');
   r.pending={id:'rec'+(++r.revision),actor:p.actor,line:p.line,action:'nod',since:r.now(),recorded:true,ready:true,
      script:p.script,atEnd:p.atEnd,welcome:!!p.welcome,occasion:p.occasion,windows:!!p.windows,
-     status:p.script?'话术插播':p.occasion==='idle'?'空闲闲聊':p.occasion==='entry'?'进场欢迎':p.welcome?'定时欢迎':'预录短句',
-     label:p.original&&this.bankName&&!p.windows?this.bankName+' · 本机录音':p.script?'话术 · 本机语音':p.occasion==='idle'?'闲聊 · 本机合成':p.welcome?(p.original?'欢迎语 · 预录原声':'欢迎语 · 本机合成'):'预录短句 · 直接播放',clip:{key:p.key,duration,start:0,speed:1}};
+     status:p.occasion==='cue'?'主播口播':p.occasion==='host'?'主动主持':p.occasion==='gift'?'礼物致谢':p.script?'话术插播':p.occasion==='idle'?'空闲闲聊':p.occasion==='entry'?'进场欢迎':p.welcome?'定时欢迎':'预录短句',
+     label:p.occasion==='cue'?(p.windows?'口播台 · 慧慧':'口播台 · 录音'):p.occasion==='host'?'主动主持 · '+(p.windows?'本机语音':this.bankName):p.original&&this.bankName&&!p.windows?this.bankName+' · 本机录音':p.script?'话术 · 本机语音':p.occasion==='idle'?'闲聊 · 本机合成':p.welcome?(p.original?'欢迎语 · 预录原声':'欢迎语 · 本机合成'):'预录短句 · 直接播放',clip:{key:p.key,duration,start:0,speed}};
   r.tell(p.welcome?'WELCOME_ARM':'RECORDED_ARM')
  }
 }

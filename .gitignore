@@ -16,6 +16,14 @@ app/reader/
 *.tmp
 *.key
 *.pem
+*.p12
+*.jks
+*.keystore
+*.dpapi
+*.apk
+*.idsig
+*.scriptable
+*.ndlayout
 .env
 .env.*
 .DS_Store
@@ -28,6 +36,9 @@ work/
 夜读电台本机数据/
 *.wav
 *.mp3
+!app/public/music/waterlight.mp3
+!app/public/music/lantern.mp3
+!app/public/music/sundown.mp3
 *.mp4
 *.webm
 *.mov

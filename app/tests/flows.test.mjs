@@ -83,6 +83,20 @@ test('data-only packages preserve one full recording and prohibit script/path in
  p.segments[1].file='../a.wav';assert.throws(()=>parsePack(p))
 });
 
+test('audio restore reconciles a resampled file end without accepting a gap or a video mismatch',()=>{
+ const file='voice.wav',end=184.96997732426303;
+ const media=new Map([[file,{key:'private1',duration:184.97}]]);
+ const segments=[{file,start:0,end:181.05},{file,start:181.05,end}];
+ const result=mapClips({segments},media);
+ assert.equal(result[1].end,184.97);assert.equal(result[1].duration,184.97-181.05);
+ assert.equal(segments[1].end,end);
+ assert.throws(()=>mapClips({segments,video:true},media));
+ assert.throws(()=>mapClips({segments:[segments[0],{...segments[1],start:181.05003}]},media));
+ assert.throws(()=>mapClips({segments:[{file,start:0,end:184.96}]},media));
+ assert.throws(()=>mapClips({segments:[{file,start:0,end:184.9701}]},media));
+ assert.equal(mapClips({segments:[{file,start:0,end:184.97002}]},media)[0].end,184.97)
+});
+
 test('when a story ends with an unmarked pause, do not move a checked reply into a different story',()=>{
  const {r,port,trace}=setup({count:2});
  r.queue[0].clips.at(-1).canReply=false;r.cue(0,2);r.play();assert.ok(r.approve(r.receive('小满').id));
@@ -93,4 +107,21 @@ test('recorded replies expire visibly even when there are no comment rows',()=>{
  const {r,events,advance}=setup();
  r.pending={recorded:true,ready:true,since:r.now()};advance(60000);r.expire();
  assert.equal(r.pending,null);assert.equal(events.at(-1).type,'REPLY_EXPIRED')
+});
+
+test('repeat · wrap each queue once without PROGRAM_END or stale media callbacks, then stop on demand',()=>{
+ for(const count of [1,3]){
+  const {r,port,events,trace}=setup({count});
+  r.loopQueue=true;
+  assert.ok(r.play());const stale=port.stale();
+  for(let i=0;i<count*3;i++)port.end();
+  assert.equal(stale(),false);
+  assert.deepEqual([r.phase,r.index,r.part],['story',0,0]);
+  assert.deepEqual(trace.at(-1),['story','0:0',0]);
+  assert.equal(events.filter(e=>e.type==='NEXT_STORY'&&e.wrapped).length,1);
+  assert(!events.some(e=>e.type==='PROGRAM_END'));
+  r.loopQueue=false;
+  for(let i=0;i<count*3;i++)port.end();
+  assert.equal(r.phase,'ended');assert.equal(events.filter(e=>e.type==='PROGRAM_END').length,1)
+ }
 });

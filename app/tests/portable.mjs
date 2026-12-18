@@ -67,8 +67,12 @@ try{
  await wait('stories','便携演练');await page.locator('#stories .item').last().locator('button').first().click();await wait('title','便携演练');
  assert.match(await page.innerText('#counter'),/1 \/ 1/);
  await page.click('#sample');await page.click('#suggestion [data-ai=draft]');await wait('suggestion','人工提词');assert(await page.locator('#suggestion [data-ai=voice]').isDisabled());await page.click('#skip');
- await page.click('#play');await wait('phase','故事播放');await wait('phase','节目结束');await wait('now','第 3 / 3');
- await page.reload();await wait('title','便携演练');await page.click('#play');await wait('phase','故事播放');await page.click('#stop');await wait('phase','急停锁定');assert.deepEqual(errors,[]);
+ await page.click('#play');await wait('phase','故事播放');await wait('now','第 3 / 3');
+ assert.equal(await page.getAttribute('#deskLoop','aria-pressed'),'true');
+ await wait('now','第 1 / 3');assert.equal(await page.textContent('#phase'),'故事播放');
+ await page.locator('#deskLoop').evaluate(button=>button.click());await wait('phase','节目结束');await wait('now','第 3 / 3');
+ assert.equal(await page.getAttribute('#airLoop','aria-pressed'),'false');
+ await page.reload();await wait('title','便携演练');assert.equal(await page.getAttribute('#deskLoop','aria-pressed'),'false');await page.click('#play');await wait('phase','故事播放');await page.click('#stop');await wait('phase','急停锁定');assert.deepEqual(errors,[]);
  await page.click('#play');await page.click('#pickStory');
  assert(await page.isChecked('#autoPauses'));assert(!await page.isVisible('#marks'));
  const recording=Buffer.alloc(sr*32*2+44);b.copy(recording,0,0,44);

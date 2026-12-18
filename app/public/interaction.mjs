@@ -83,7 +83,7 @@ export function interactions({radio:r,director,request,notify,source,relay,pause
    for(const [id,n] of Object.entries({statChat:p.comments,statEnter:p.entries,statWelcome:p.greetings,statAnswer:p.answers}))set(id,String(n));
    set('paceLabel',slot[1]+' · '+label);
    $('findPanel').disabled=!relay()||!!a;
-   if(!a||a.cropping||!a.running||a.suspended||a.mode==='review'||paused()||r.phase!=='story'||r.muted||!relay()){
+   if(!a||a.cropping||!a.running||a.mode==='review'||paused()||r.phase!=='story'||r.muted||!relay()){
      p.arrival=null;p.idle=r.now();return
    }
    const now=r.now();
@@ -93,7 +93,7 @@ export function interactions({radio:r,director,request,notify,source,relay,pause
      const {ticket}=p.arrival;p.arrival=null;p.idle=now;p.welcome=now;
      welcome.insert('entry',!off&&$('shortName').checked?ticket:'');return
    }
-   if(!off&&$('idleEnabled').checked&&!p.arrival&&now-p.idle>=slot[3]*1000){
+   if(!off&&$('idleEnabled').checked&&!p.arrival&&!welcome.dueSoon&&now-p.idle>=slot[3]*1000){
      p.idle=now;welcome.insert('idle','',slot[4+(alternating++%2)])
    }
  }
@@ -147,7 +147,7 @@ export function interactions({radio:r,director,request,notify,source,relay,pause
  function event(e){
    if(e.type==='REPLY_START'){
      const item=r.reply;p.idle=r.now();
-     if(item?.occasion==='idle')p.chats++;
+     if(item?.occasion==='idle'||item?.occasion==='host'){p.chats++;p.welcome=r.now();p.arrival=null}
      else if(item?.welcome){p.greetings++;p.welcome=r.now();p.arrival=null}
      else if(item?.automatic||item?.origin){p.answers++;if(item.model)p.generated++}
    }

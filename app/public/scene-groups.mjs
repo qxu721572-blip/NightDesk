@@ -1,4 +1,3 @@
-import {sceneOnly} from './packs.mjs';
 import {stamp} from './portrait.mjs';
 const pref='nightdesk-scene-groups-01',$=id=>document.getElementById(id);
 export function sceneGroups({radio:r,sets,bind,button,el,locked,notify,sheet}){
@@ -21,7 +20,7 @@ export function sceneGroups({radio:r,sets,bind,button,el,locked,notify,sheet}){
  }
  function select(id,save=true){
    active=id;elapsed=0;last=r.now();
-   r.cycleScene=r.actor===sceneOnly&&active?find(group()?.ids[0]):null;
+   r.cycleScene=active?find(group()?.ids[0]):null;
    if(save)persist();
    update()
  }
@@ -36,9 +35,9 @@ export function sceneGroups({radio:r,sets,bind,button,el,locked,notify,sheet}){
  }
  $('preview').addEventListener('ended',ended,true);
  function update(){
-   const pure=r.actor===sceneOnly,g=group();
-   $('cycleSetup').hidden=!pure;$('cycleSetup').disabled=locked()||!sets.length;
-   $('cycleBar').hidden=!pure||!groups.length;
+   const g=group();
+   $('cycleSetup').hidden=false;$('cycleSetup').disabled=locked()||!sets.length;
+   $('cycleBar').hidden=!groups.length;
    menu.disabled=locked()||!!r.temporaryScene;
    $('cycleNext').disabled=menu.disabled||!g||g.ids.length<2;
    const sig=JSON.stringify(groups);
@@ -47,7 +46,7 @@ export function sceneGroups({radio:r,sets,bind,button,el,locked,notify,sheet}){
      signature=sig
    }
    if(menu.value!==active)menu.value=active;
-   r.grouped=g?.ids.length>1&&pure&&!r.temporaryScene;
+   r.grouped=g?.ids.length>1&&!r.temporaryScene&&(r.story.source!=='film'||r.actor.id==='nd-backdrop');
    const now=r.now();
    if(playing)elapsed+=now-last;
    last=now;playing=!!r.grouped&&r.busy;
@@ -60,7 +59,7 @@ export function sceneGroups({radio:r,sets,bind,button,el,locked,notify,sheet}){
      groups=groups.filter(g=>g.ids.length);
      select(e.type==='RESTORED'?'':group()?.id||'')
    }
-   if(e.type==='ACTOR_SWITCH')select(active,false);
+   if(e.type==='ACTOR_SWITCH')update();
    if(['SCENE_TEMPORARY','SCENE_RETURN','STORY_START','PAUSE','HARD_STOP','PROGRAM_END','HUMAN_TAKEOVER','AUDIO_ERROR'].includes(e.type))update()
  }
  function edit(){
@@ -105,7 +104,7 @@ export function sceneGroups({radio:r,sets,bind,button,el,locked,notify,sheet}){
        const ids=[...$('groupScenes').querySelectorAll('input:checked')].map(n=>n.value);
        const name=$('groupName').value.trim(),hold=Number($('holdSeconds').value);
        if(!ids.length||!ids.every(find)||!name||!Number.isInteger(hold)||hold<2||hold>3600)throw Error('请填写组名、停留时间，并勾选可用背景。');
-       if(locked()||r.actor!==sceneOnly)throw Error('请先恢复纯景电台。');
+       if(locked())throw Error('请先解除急停或结束接管。');
        const value={ids,hold,name,id:current?.id||crypto.randomUUID()};
        if(current)groups[groups.indexOf(current)]=value;else groups.push(value);
        select(value.id);r.tell('GROUP_EDIT')

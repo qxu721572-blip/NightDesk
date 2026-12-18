@@ -146,12 +146,13 @@ export function workbench(options){
    if(e.type==='FILTER'){history='这条留言已被本机过滤，没有进入互动队列。';focus=''}
  }
  bind('sheetPanic',()=>$('stop').click());
+ for(const [id,target] of Object.entries({compactCue:'cueDesk',compactCenter:'proCenter',compactSkills:'skillDesk'}))bind(id,()=>$(target).click());
  bind('deskExtras',()=>{$('moreDesk').open=true;$('toolsBar').scrollIntoView({block:'start'})});
  bind('addRecording',()=>{go('library');$('phrasesPanel').open=true;$('phrasesPanel').scrollIntoView({block:'start'})});
  $('welcomeEnabled').addEventListener('change',()=>shelf.update());
  $('welcomeEvery').addEventListener('change',()=>shelf.update());
  $('listenMode').addEventListener('change',update);
- live.connect({origin:()=>origin('panel'),gifts:gifts.receive,onActive(){if(!live.capture()){gifts.end();history=null;answering=null;focus='';showRooms()}update()},
+ live.connect({origin:()=>origin('panel'),gifts:gifts.receive,cancelGiftVoice:gifts.cancelVoice,onActive(){if(!live.capture()){gifts.end();history=null;answering=null;focus='';showRooms()}update()},
    match:scripts.match,execute:scripts.execute,yieldToViewer:scripts.yieldToViewer,selected(g){history=null;focus=g?.id||''}});
- return {update,event,incoming,ruleButton,active,appendReplies:scripts.appendReplies,tick(){cycles.update();if(!env.studio.audition)scripts.tick();lockSource()},dispose(){cycles.dispose();gifts.dispose();shelf.dispose();scripts.dispose()}}
+ return {update,event,incoming,ruleButton,active,appendReplies:scripts.appendReplies,storeScript:shelf.storeScript,tick(){cycles.update();if(!env.studio.audition)scripts.tick();lockSource()},dispose(){cycles.dispose();gifts.dispose();shelf.dispose();scripts.dispose()}}
 }

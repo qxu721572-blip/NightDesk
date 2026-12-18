@@ -253,3 +253,61 @@ test('在线计费 · 文字请求被拒答后冷却，仍允许冷却结束后�
  assert.equal(answer.remaining,0);assert.equal(spoken.length,1);assert.equal(ai.status().text.attempted,1);
  live.dispose()
 });
+
+
+const reference={id:'color',format:'product',program:'s-towel',enabled:true,cloud:false,
+ asks:['有几个颜色','还有什么颜色'],reply:'有蓝色和白色。',source:'进货单，仅供本机核对'};
+test('资料答疑 · 核实过的商品答案先用本机，未收录、仅看留言、切换节目都不猜答',async()=>{
+ const d=desk();
+ Object.assign(d.view,{format:'product',program:'s-towel'});
+ await d.start({...permit,facts:[reference]});
+ assert(!(await d.read('有几个颜色')).rows[0].ticket);
+ const missing=(await d.read('这个多少钱')).rows[0];
+ assert(missing.manual&&!missing.ticket);
+ const pick=(await d.read('请问，有几个颜色呀？')).rows[0];
+ assert(pick.ticket&&!pick.online&&pick.localOnly);assert.equal(pick.fact,reference.id);
+ assert.equal((await d.answer(pick)).line,reference.reply);
+ assert.deepEqual(d.speech,[reference.reply]);assert.equal(d.calls.length,0);d.advance();
+ const outdated=(await d.read('还有什么颜色')).rows[0];
+ assert(outdated.ticket);
+ await d.handle('facts',{facts:[]});
+ await assert.rejects(d.answer(outdated,'stale'),/过期/);
+ await d.handle('facts',{facts:[reference]});
+ d.view.program='s-other';
+ const other=(await d.read('有几个颜色')).rows[0];assert(!other.fact&&!other.ticket&&other.manual);
+ d.stop();d.view.program='s-towel';
+ await d.start({mode:'review',facts:[reference]});await d.read();
+ const silent=(await d.read('有几个颜色')).rows[0];
+ assert(silent.fact&&!silent.ticket);assert.match(silent.reason,/仅看留言/);
+ assert.equal(d.calls.length,0);assert.equal(d.speech.length,1)
+});
+test('资料答疑 · 单独允许在线配音才调用一次声音服务，来源与提问不随回答发送',async()=>{
+ const d=desk();Object.assign(d.view,{format:'product',program:'s-towel'});
+ await d.start({...permit,facts:[{...reference,cloud:true}]});await d.read();
+ const picked=(await d.read('还有什么颜色')).rows[0];
+ assert(picked.online);const reply=await d.answer(picked);
+ assert.equal(reply.remaining,0);assert.equal(reply.line,reference.reply);
+ assert.equal(d.calls.length,1);assert.equal(d.ai.status().text.attempted,0);
+ const payload=JSON.stringify(d.calls);
+ assert(payload.includes(reference.reply));assert.doesNotMatch(payload,/进货单|还有什么颜色/);
+ d.advance();
+ const spent=(await d.read('有几个颜色')).rows[0];assert(!spent.ticket);
+ assert.match(spent.reason,/用完/);assert.equal(d.calls.length,1)
+});
+
+test('live · keep a request to change stories separate from commands and respect the current skill',async()=>{
+ const d=desk();
+ d.view.format='story';await d.start({mode:'local'});await d.read();
+ const suggested=(await d.read('换个故事吧')).rows[0];
+ assert(suggested.ticket);assert.match((await d.answer(suggested)).line,/记下/);
+ d.advance();d.view.format='music';
+ const greeting=(await d.read('你好啊')).rows[0];
+ assert(greeting.ticket);assert.match((await d.answer(greeting,'music')).line,/听歌/);
+ d.advance();const earlier=(await d.read('晚上好')).rows[0];
+ assert(earlier.ticket);d.view.format='product';
+ await assert.rejects(d.answer(earlier,'changed'),/切换/);
+ d.advance();
+ const ask=(await d.read('这个多少钱')).rows[0];
+ assert(!ask.ticket);assert.match(ask.reason,/核实/);
+ assert.equal(d.calls.length,0)
+});

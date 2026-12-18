@@ -1,0 +1,122 @@
+/* The host's room, answer book, program meters and private summaries. */
+body.console dialog#liveCenter{width:min(1008px,96vw);padding:22px 26px;max-height:93dvh;gap:15px;overflow:hidden}
+#liveCenter [hidden]{display:none!important}
+#liveCenter section{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;padding:2px 5px 2px 2px}
+#liveCenter .centerHead,#liveCenter .centerTabs{flex:none;min-width:0}
+#liveCenter .centerHead{background:none;padding:0;position:static;border:0;min-height:auto;margin:0}
+#liveCenter .centerHead p,#liveCenter .dim,#liveCenter #bookSaved,#liveCenter #factVoice{color:#a5bacd;font-size:14px}
+#liveCenter .centerHead h2,#liveCenter h3,#liveCenter p{margin:0}
+#liveCenter h3{font-size:17px;font-weight:650}
+#liveCenter .centerTabs{display:flex;gap:24px;border-bottom:1px solid #344358}
+body.console #liveCenter .centerTabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;font-size:16px;color:#a3b6cb;padding:8px 2px 12px}
+body.console #liveCenter .centerTabs button[aria-pressed=true]{color:#76e4c6;border-color:#65dfbb}
+body.console #liveCenter button{padding:7px 12px;font-size:14px;min-height:35px}
+body.console #liveCenter :is(select,input:not([type=checkbox]),textarea){font:inherit;font-size:15px;color:#edf5fd;line-height:1.5;min-width:0;width:100%;padding:8px 10px;border:1px solid #354b62;border-radius:7px;background:#0b141f}
+body.console #liveCenter textarea{resize:vertical;min-height:62px;max-height:180px}
+#liveCenter input::placeholder,#liveCenter textarea::placeholder{color:#8197ad}
+#liveCenter label{display:block;font-size:14px;line-height:1.75;font-weight:500;min-width:0;color:#d8e7fa}
+#liveCenter label span{font-size:13px;color:#97adc3;margin-left:6px}
+#liveCenter .centerGrid{display:grid;grid-template-columns:minmax(285px,.86fr) minmax(380px,1.14fr);gap:18px;align-items:start}
+#liveCenter .centerBox,#liveCenter .watchMetrics>div{background:#121e2b;border:1px solid #2c4156;border-radius:12px;padding:15px;min-width:0}
+#liveCenter #factSearch{margin:10px 0}
+#bookCards{display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:380px;padding:2px}
+#bookCards p{color:#9eb5cc;padding:18px 4px;line-height:1.8;font-size:15px}
+body.console #liveCenter .factCard{display:grid;text-align:left;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;padding:13px;min-height:max-content;background:#142130;border:1px solid #304254;white-space:normal;overflow-wrap:anywhere;color:#bfd0e1}
+body.console #liveCenter .factCard[aria-pressed=true]{border-color:#66d3c0;background:#143333}
+#liveCenter .factCard strong{color:#f1f8ff;font-size:16px}
+#liveCenter .factCard span+span,#liveCenter .factCard small{grid-column:1/-1}
+#liveCenter .factCard small{color:#9fb3cb}
+#liveCenter [data-on=true],#liveCenter .nextFocus strong{color:#7be4c2}
+#liveCenter .factEdit,#liveCenter .quickTest,#liveCenter .centerBox:not(.factEdit){display:grid;gap:10px}
+#liveCenter .factFields{display:grid;grid-template-columns:1fr 1.3fr;gap:10px}
+#liveCenter label.tick{display:flex;gap:7px;align-items:center}
+#liveCenter .tick input{width:17px;height:17px;margin:0;accent-color:#69e1c0}
+#liveCenter #factClips{flex:1 1 178px;max-width:100%}
+#liveCenter .centerFiles{margin-top:12px}
+#liveCenter #factDrop,#liveCenter #dropRun{margin-left:auto;color:#ffa8a8}
+#liveCenter .quickTest{margin-top:14px}
+#liveCenter .quickTest input{flex:1}
+#openQuestions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#openQuestions button{white-space:normal;text-align:left;overflow-wrap:anywhere}
+#openQuestions:empty,#insightTip:empty{display:none}
+#insightTip{flex:none;padding:11px 14px;background:#153c3a;color:#a6f9dd;border-radius:8px;font-size:15px}
+#insightTip[data-error=true],body.console #modeBar #airWatch[data-warn=true],body.console #modeFooter #airMonitor.warn[aria-pressed=true]{background:#453124;color:#ffca85}
+#liveCenter .programHead{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#watchTitle{font-size:21px;overflow-wrap:anywhere}
+#watchState,#liveCenter #factMatch,#liveCenter .incidentList{font-size:15px;color:#b1c7dd}
+#signalPill{color:#7adfcb;white-space:nowrap}
+#signalPill[data-alert=true]{color:#f8b870}
+#watchPanel,#reportPanel,#runDetails{display:grid;gap:14px}
+#watchPanel .centerGrid{grid-template-columns:1fr 1fr;align-items:stretch;gap:14px}
+#liveCenter .watchMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;font-size:14px;color:#9eb5cd}
+#liveCenter .watchMetrics strong{display:block;font-size:21px;font-variant-numeric:tabular-nums;color:#ebf5ff;font-weight:650}
+#liveCenter .watchMetrics span{color:#9fb2c8;font-size:13px;display:block;overflow-wrap:anywhere}
+#liveCenter meter{width:100%;display:block;height:14px;margin-top:6px;accent-color:#79d2b2}
+#liveCenter .insightList>div{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #24394d;padding:8px 0;font-size:14px;color:#a9c1da;gap:6px}
+#liveCenter .insightList strong{color:#e9f1fa;font-weight:500;text-align:right}
+#liveCenter .incidentList{list-style:none;padding:0;margin:0;max-height:136px;overflow:auto}
+#liveCenter .incidentList time{display:inline-block;min-width:58px;color:#f3bf80;font-variant-numeric:tabular-nums}
+body.console #liveCenter #runChoice{width:auto;max-width:100%}
+#liveCenter .platformGrid{display:grid;grid-template-columns:1.4fr repeat(5,1fr);gap:10px}
+#platformValues{display:contents}
+#liveCenter .minuteTable{max-height:205px;overflow:auto}
+#liveCenter table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+#liveCenter :is(th,td){padding:8px 7px;border-bottom:1px solid #284056;text-align:right;color:#dbeafa}
+#liveCenter th{color:#abc1d6;background:#101c2a;position:sticky;top:0}
+#liveCenter :is(th,td):first-child{text-align:left}
+#liveCenter .nextFocus{background:#132f32;border-color:#315c5d}
+#liveCenter .nextFocus p,#liveCenter #runFocus{font-size:15px}
+body.console #modeBar #airWatch{white-space:nowrap}
+body.console[data-mode=pro] #topBar :is(.brand,.jump){flex-shrink:0}
+body.console[data-mode=pro] #topBar .signals{min-width:0}
+body.console[data-mode=pro] #topBar .signals span{overflow:hidden;text-overflow:ellipsis}
+@media(min-width:1120px) and (max-width:1600px){
+ body.console[data-mode=pro] #topBar .signals{display:grid;grid-template-columns:minmax(0,auto);justify-items:end;gap:0;font-size:12px;line-height:1.45}
+ body.console[data-mode=pro] #topBar .signals span{max-width:100%}
+ body.console[data-mode=pro] #topBar .signals #micBadge{display:none}
+ body.console[data-mode=pro] #topBar .brand span{display:none}
+}
+@media(min-width:1120px) and (max-width:1350px){
+ body.console[data-mode=pro] #topBar{gap:10px;padding-inline:13px}
+ body.console[data-mode=pro] #topBar .headerOps{gap:6px}
+ body.console[data-mode=pro] #topBar .jump svg{display:none}
+ body.console[data-mode=pro] #topBar .jump button,body.console[data-mode=pro] #topBar .headerOps button{padding-inline:6px;font-size:14px}
+}
+@media(min-width:1120px) and (max-width:1200px){
+ body.console[data-mode=pro] #topBar .brand strong{font-size:16px}
+ body.console[data-mode=pro] #topBar .jump button,body.console[data-mode=pro] #topBar .headerOps button{font-size:13px;padding-inline:5px}
+}
+#compactCommands{display:none}
+@media(max-width:500px){
+ body.console[data-mode=pro] #topBar .brand strong{display:none}
+ body.console[data-mode=pro] #topBar .headerOps button{padding-inline:4px;font-size:12px}
+}
+@media(max-width:1119px){body.console[data-mode=pro] #compactCommands{display:flex;margin:8px 0}}
+body.console[data-mode=live] #visualInfo{gap:7px}
+body.console[data-mode=live] #visualInfo #lookVoice{flex:none}
+body.console[data-mode=live] #visualTools{gap:5px;flex-wrap:wrap}
+body.console[data-mode=live] #visualTools button{white-space:nowrap}
+@media(min-width:961px) and (max-width:1499px){
+ body.console[data-mode=live] #visualInfo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
+ body.console[data-mode=live] #lookName{grid-column:1/-1;font-size:14px}
+ body.console[data-mode=live] #visualTools button{font-size:14px;padding-block:2px}
+}
+@media(max-width:1080px){
+ body.console[data-mode=live] #visualTools button{font-size:13px}
+}
+@media(max-height:935px){
+ body.console dialog#liveCenter{gap:10px;padding:15px 20px}
+ #liveCenter .centerTabs button{padding-block:6px}
+ #bookCards{max-height:250px}
+ #liveCenter .centerBox.factEdit{gap:6px;padding:12px}
+ body.console #liveCenter textarea{min-height:54px;padding-block:4px}
+ body.console #liveCenter :is(select,input:not([type=checkbox])){padding-block:6px}
+}
+@media(max-width:890px){
+ body.console dialog#liveCenter{padding:16px}
+ #liveCenter .centerGrid,#watchPanel .centerGrid{grid-template-columns:minmax(0,1fr)}
+ #liveCenter .centerTabs{gap:15px}
+ #liveCenter .watchMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #liveCenter .platformGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #bookCards{max-height:214px}
+}

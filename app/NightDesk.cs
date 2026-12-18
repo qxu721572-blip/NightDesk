@@ -10,8 +10,8 @@ using System.Reflection;
 using System.Threading;
 using System.Runtime.InteropServices;
 [assembly: AssemblyTitle("NightDesk · 夜读电台")]
-[assembly: AssemblyVersion("0.5.2.0")]
-[assembly: AssemblyFileVersion("0.5.2.0")]
+[assembly: AssemblyVersion("0.5.3.0")]
+[assembly: AssemblyFileVersion("0.5.3.0")]
 
 internal sealed class Station : IDisposable {
     private readonly Process child=new Process();
@@ -24,7 +24,7 @@ internal sealed class Station : IDisposable {
 
     public void Start(int port) {
 #if TOPLEVEL
-        string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"NightDesk-0.5.2","app");
+        string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"NightDesk-0.5.3","app");
 #else
         string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"app");
 #endif
@@ -35,6 +35,9 @@ internal sealed class Station : IDisposable {
             RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,
             StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8
         };
+#if PREVIEW
+        start.Arguments+=" --layout-preview";
+#endif
         start.EnvironmentVariables.Remove("NODE_OPTIONS");
         start.EnvironmentVariables.Remove("NODE_PATH");
         start.EnvironmentVariables["STORY_RADIO_PORT"]=port.ToString();
@@ -66,7 +69,14 @@ internal sealed class Station : IDisposable {
 }
 
 internal sealed class RadioWindow : Form {
-    const string Desk="http://127.0.0.1:27634/";
+#if PREVIEW
+    const int Port=27635;
+    const string Edition="0.5.3 功能预览";
+#else
+    const int Port=27634;
+    const string Edition="0.5.3";
+#endif
+    static readonly string Desk="http://127.0.0.1:"+Port+"/";
     Station station=new Station();
     readonly Label headline=new Label(),hint=new Label();
     readonly Button open=new Button(),stop=new Button();
@@ -74,7 +84,7 @@ internal sealed class RadioWindow : Form {
     bool opened;
     public RadioWindow(){
         AutoScaleMode=AutoScaleMode.Dpi;
-        Text="夜读电台  ·  NightDesk  0.5.2";
+        Text="夜读电台  ·  NightDesk  "+Edition;
         BackColor=Color.FromArgb(15,31,43);ForeColor=Color.FromArgb(236,243,239);
         Font=new Font("Microsoft YaHei UI",10);StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new Size(476,236);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
@@ -96,11 +106,11 @@ internal sealed class RadioWindow : Form {
         Shown+=(s,e)=>StartStation();
     }
     void StartStation(){
-        headline.Text="正在准备夜读电台 0.5.2…";
+        headline.Text="正在准备夜读电台 "+Edition+"…";
         hint.Text="准备好后会自动打开主控。";
         open.Text="打开电台主控";open.Enabled=false;stop.Text="退出电台";
-        try{station.Start(27634);timer.Start();}
-        catch(FileNotFoundException){Error("请先完整解压 NightDesk-0.5.2，再双击里面的启动程序。请保留 app 文件夹。");}
+        try{station.Start(Port);timer.Start();}
+        catch(FileNotFoundException){Error("请先完整解压 NightDesk-0.5.3，再双击里面的启动程序。请保留 app 文件夹。");}
         catch(Exception){Error("请检查解压目录的运行权限，以及 app 文件夹里的运行程序是否完整。");}
     }
     void Error(string text){timer.Stop();open.Enabled=false;headline.Text="未能启动电台";hint.Text=text;stop.Text="关闭";}
@@ -123,15 +133,15 @@ internal sealed class RadioWindow : Form {
     }
     void RefreshState(){
         if(station.Busy){
-            timer.Stop();headline.Text="0.5.2 尚未启动";
+            timer.Stop();headline.Text=Edition+" 尚未启动";
             hint.Text="本机端口正被占用。如果正在直播，请等下播并保存录制。\r\n先在旧版启动窗口点「退出电台」，只关网页不够。\r\n退出后点下方按钮重试。";
-            open.Text="重试启动 0.5.2";open.Enabled=true;stop.Text="关闭";return;
+            open.Text="重试启动 "+Edition;open.Enabled=true;stop.Text="关闭";return;
         }
         if(station.Exited){Error("本机服务已停止。请关闭这个窗口，再重新启动。");return;}
         if(station.TakeAlert())FlashTaskbar();
         if(!station.Ready||opened)return;
-        opened=true;headline.Text="夜读电台 0.5.2 已就绪";open.Enabled=true;
-        hint.Text="使用期间可最小化这个窗口。退出前请先保存录像。\r\n先点「试播 30 秒」。直播工具只采集「NightDesk 节目画面」。\r\n"+Desk;
+        opened=true;headline.Text="夜读电台 "+Edition+" 已就绪";open.Enabled=true;
+        hint.Text="使用期间可最小化这个窗口。退出前请先保存录像。\r\n先点「本机彩排 30 秒」。直播工具只采集「NightDesk 节目画面」。\r\n"+Desk;
         Launch();
     }
     protected override void OnFormClosing(FormClosingEventArgs e){

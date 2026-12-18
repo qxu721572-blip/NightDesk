@@ -44,7 +44,7 @@ export function welcomeDesk({radio:r,sound,director,bind,studio,relay,notify,req
    }catch{notice.textContent='保存失败，仅本次生效';notice.classList.add('warn');notify(notice.textContent)}
  }
  function setRecordings(){
-   const current=studio.phrases.filter(p=>p.actor===r.actor.id||p.bankId&&director.bankName);
+   const current=studio.phrases.filter(p=>director.acceptsPhrase(p));
    const use=source.value==='recorded';
    $('welcomeTextBox').hidden=$('welcomeTextActions').hidden=use;
    const written=source.querySelector('[value="local"]');
@@ -129,6 +129,7 @@ export function welcomeDesk({radio:r,sound,director,bind,studio,relay,notify,req
  }
  async function queue(preview=false,occasion='',ticket='',idleLine=''){
    if(job||!(preview?canPreview():canQueue()))return;
+   if(occasion==='host'&&(!idleLine||!director.hasRecording(idleLine)&&!director.windowsAllowed))return;
    const entry=occasion==='entry';
    // Only clips explicitly selected for welcome rotation can be used on entry.
    let clip=entry&&clips.length?clips[entryIndex%clips.length]:occasion?null:source.value==='recorded'?clips[index]:null;
@@ -136,9 +137,11 @@ export function welcomeDesk({radio:r,sound,director,bind,studio,relay,notify,req
    if(!director.windowsAllowed&&!director.recordingNames)ticket='';
    let line=idleLine||clip?.line||(lines.length?lines[(entry?entryIndex:index)%lines.length]:'');
    if(!clip&&(!director.canSpeak||!line&&!ticket))return;
-   const work=job=new AbortController();work.extra=!!occasion;
+   const work=job=new AbortController();work.extra=!!occasion;work.kind=occasion;
    work.windows=ticket?!director.recordingNames:!clip&&!director.hasRecording(line);
-   error='';elapsed=0;
+   error='';
+   // 主动主持和闲聊共用人声通道，但不能重置定时欢迎的计时。
+   if(!preview&&(!occasion||entry))elapsed=0;
    const valid=()=>work===job&&(preview?canPreview():canQueue());
    try{
      if(preview)await sound.unlock();
@@ -169,6 +172,7 @@ export function welcomeDesk({radio:r,sound,director,bind,studio,relay,notify,req
      director.queueRecorded({actor:r.actor.id,line,key,welcome:true,occasion,original:!!clip||!work.windows,windows:!clip&&work.windows});
    }catch(e){
      if(work===job){
+       if(occasion==='host')throw e;
        if(occasion){notify('这次插话未播出。'+e.message);return}
        error=e.message;enabled.checked=false;cache();r.tell('WELCOME_FAILED');notify('已暂停定时欢迎。'+error)
      }
@@ -182,7 +186,7 @@ export function welcomeDesk({radio:r,sound,director,bind,studio,relay,notify,req
    const next=recorded?clips[index]?.line:lines[index];
    const block=director.block();
    if(running&&elapsed>=due&&!job&&!block&&canQueue())queue();
-   const state=r.reply?.welcome?'正在欢迎 · '+r.reply.line:r.pending?.welcome?'等下个停顿 · '+r.pending.line:
+   const state=(r.reply||r.pending)?.occasion==='host'?'主动主持已占用当前停顿。':r.reply?.welcome?'正在欢迎 · '+r.reply.line:r.pending?.welcome?'等下个停顿 · '+r.pending.line:
      job?'正在本机准备欢迎语…':error||(!count?(recorded?'当前角色还没选欢迎录音，定时欢迎暂未生效。':'欢迎文字已清空。可填写新句子或选择录音。'):!enabled.checked?'开启后按播放时长轮换，'+(recorded?'使用当前角色的原声。':director.bankName?'优先使用本机录音。':'使用 Windows 慧慧。'):
      held()?'自动欢迎已暂停。':!quiet()?'聊天优先，自动欢迎暂缓。':!running?'计时已暂停，故事播放时继续。':block?'定时欢迎 · '+block:elapsed>=due?'正在等空闲停顿。':
      '还剩 '+countdown(due-elapsed)+' · 下一句「'+next+'」');
@@ -252,12 +256,12 @@ export function welcomeDesk({radio:r,sound,director,bind,studio,relay,notify,req
      }
      else sound.buffers.delete(KEY)
    }
-   if(talking&&!r.reply?.welcome){talking=false;sound.buffers.delete(KEY);elapsed=0}
+   if(talking&&!r.reply?.welcome){talking=false;sound.buffers.delete(KEY)}
    if(['HARD_STOP','HUMAN_TAKEOVER','CUE','ACTOR_SWITCH','PROGRAM_END','AUDIO_ERROR','CLEAR_UNPLAYED'].includes(e.type)){
      cancel();elapsed=0
    }
    if(e.type==='PAUSE'||e.type==='MUTE'&&r.muted)cancel();
-   if(e.type==='REPLY_START')elapsed=0
+   if(e.type==='REPLY_START'&&!['host','idle'].includes(r.reply?.occasion))elapsed=0
  }
  function clearDefaults(apply=false){
    const keep=lines.filter(s=>!original.includes(s)),count=lines.length-keep.length;
@@ -270,9 +274,12 @@ export function welcomeDesk({radio:r,sound,director,bind,studio,relay,notify,req
    }
    return count
  }
- return {update,event,importWelcome,clearDefaults,ready:()=>!job&&canQueue()&&!director.block(),
+ return {update,event,importWelcome,clearDefaults,
+   get dueSoon(){return running&&+interval.value*60000-elapsed<=15000},
+   ready:()=>!job&&canQueue()&&!director.block(),
    insert:(kind,ticket,line)=>queue(false,kind,ticket,line),
    cancelExtra(){if(job?.extra||r.pending?.occasion)cancel()},
+   cancelHost(){if(job?.kind==='host'||r.pending?.occasion==='host')cancel()},
    append(values){
    const all=[...new Set([...lines,...values])];
    if(all.length>10)throw Error('合并后超过 10 句，请在欢迎语中先调整原文。');

@@ -13,12 +13,14 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
  const feed=studio.feed,preview=$('panelPreview'),pen=preview.getContext('2d');
  const still=document.createElement('canvas'),region=document.createElement('canvas'),video=document.createElement('video');
  video.muted=true;video.playsInline=true;
+ let insight=null,factsChanging=false;
  let tools=null,host=null,source=null,choosing=false,anchor=null,box=null,closingReader=null,disposed=false;
  async function request(operation,payload={},signal){
    if(operation==='welcome'){
      director.requireLocal(payload.line);
      if(director.hasRecording(payload.line))operation='recording'
    }
+   if(operation==='windowsSpeech'){director.requireWindows();operation='welcome'}
    if(operation==='sayName'){
      if(director.recordingNames)payload={...payload,recorded:true};
      else director.requireWindows()
@@ -63,7 +65,10 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    }
    select.onchange=()=>{
      for(const [id] of windows)$(id).value=select.value;
-     $('preview').dataset.layout=shape.value.split('-')[0];windowMessage='';change()
+     const layout=shape.value.split('-')[0];
+     $('preview').dataset.layout=layout;
+     r.overlay=$('frameText').value=r.overlayByLayout[layout];
+     windowMessage='';change()
    };
    bind(open,openWindow);bind(close,()=>stopWindow())
  }
@@ -72,9 +77,9 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    const web=feed.window&&!feed.window.closed,streaming=!!feed.bridgeActive;
    const message=streaming?'编码器节目源正在使用，断开后可打开独立窗口。':
      web&&!host?'备用网页已打开。切换独立窗口后声音回到主控。':
-     windowMessage||(shape.value.includes('-')?'按所选像素开窗。窗口超出屏幕时，可按 Esc 关闭或改用自适应。':'无边框 · 采集「NightDesk 节目画面」，主控出声。');
+     windowMessage||(shape.value.includes('-')?'按所选像素开窗。窗口超出屏幕时，可按 Esc 关闭或改用自适应。':'无边框 · 采集「NightDesk 节目画面」。画布与节目画幅须一致。');
    for(const [ratio,open,close,status] of windows){
-     $(ratio).disabled=!!host;
+     $(ratio).disabled=!!host||!!feed.live;
      $(open).hidden=!!host;$(close).hidden=!host;
      $(open).disabled=locked||!!host||streaming||!!closingWindow;
      put(open,web?'切到独立窗口':'打开独立窗口');
@@ -91,9 +96,10 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    director.windowsAllowed=director.bankError?false:director.bank?preference==='on':preference!=='off'
  }
  catch{director.windowsAllowed=false;notify('未能读取本机语音设置，慧慧已暂停。')}
- const pace=interactions({radio:r,director,request,notify,source:()=>source,relay,paused:()=>notices.paused||!!studio.audition,autoCancel:cancelAuto});
+ let manualHold=false;
+ const pace=interactions({radio:r,director,request,notify,source:()=>source,relay,paused:()=>manualHold||notices.paused||!!studio.audition,autoCancel:cancelAuto});
  const welcome=welcomeDesk({radio:r,sound,bind,studio,director,relay,notify,request,
-   held:()=>notices.paused||!!studio.audition,quiet:()=>!source?.suspended&&pace.quiet});
+   held:()=>manualHold||notices.paused||!!studio.audition,quiet:()=>source?.mode!=='review'&&pace.quiet});
  pace.attach(welcome);
  const watch=$('watchFrame'),mode=$('listenMode'),limit=$('replyLimit');
  const names={local:'本机自动 · Windows 慧慧',review:'仅看留言',smart:'在线 AI'};
@@ -186,7 +192,7 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
      put('endReader',source.running?'停止接入':'取消选择');
      put('liveMode',notices.paused?'等你处理 · 已暂停回应':names[source.mode]+(source.mode==='smart'?' · 剩 '+source.remaining+' 轮在线':''));
      $('suspendReplies').hidden=notices.paused||source.cropping||!source.running||source.mode==='review'||!!source.off;
-     put('suspendReplies',source.suspended?'恢复回应':'暂停回应');
+     put('suspendReplies',manualHold?'恢复回应':'暂停回应');
      if(source.running&&!source.cropping)display(source)
    }else if(!disposed)options(locked);
    $('chatRoom').disabled=!!source||choosing;
@@ -253,8 +259,9 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    if(!pace.respond)return '已关闭弹幕接话';
    if(a.mode==='review')return '仅看留言，不自动回应';
    if(a.off)return a.off;
-   if(a.suspended)return '已暂停回应';
+   if(manualHold)return '已暂停回应';
    if(r.muted)return '已静音';
+   if(r.reply?.occasion==='host')return '正在播放主持口播';
    if(r.reply?.welcome)return '正在播放欢迎语';
    if(r.phase==='reply'||r.canSkip&&!r.pending?.welcome&&!r.pending?.atEnd)return '正在处理另一条互动';
    if(r.phase!=='story')return r.phase==='paused'?'故事暂停中':'等故事开始播放';
@@ -331,7 +338,7 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    notices.pause(hold,rows);
    if(!notices.paused||paused)return;
    change();
-   welcome.yieldToViewer();tools?.yieldToViewer();
+   welcome.yieldToViewer();tools?.yieldToViewer();tools?.cancelGiftVoice?.();
    if(director.job?.automatic||r.pending?.automatic)cancelAuto('等你处理，未播的回应已取消')
  }
  async function reviewMessage(text){
@@ -348,7 +355,7 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
      return
    }
    const {first,rows,accepted,matched,lines,overflow}=result;
-   if(first&&a.hadRows){
+   if(first&&a.hadRows&&rows.length){
      a.rows=[];a.hadRows=false;
      $('readList').replaceChildren();put('lastRead','')
    }
@@ -360,8 +367,8 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    a.bands=result.bands||[];
    put('watchCount','识别 '+lines+' 行 · 留言 '+matched+' 条'+(result.giftRows?' · 礼物 '+result.giftRows+' 条':'')+(matched>accepted?' · 过滤 '+(matched-accepted)+' 条':'')+(overflow?' · 仅取最近 16 条':''));
    if(!matched&&result.joinRows)note(first?'已识别已有进场提示，只欢迎新进场。':'已识别进场提示，进场数不代表访客总数。');
-   else if(!matched&&result.giftRows)note(first?'已识别已有礼物，接下来只响应新记录。':'识别到礼物行。礼物仅用于本机换景。');
-   else if(!matched)note(lines?'画面有字，没找到「昵称：留言」。请保留冒号，检查左侧选区。':'暂未识别到文字。请确认互动消息窗口没有最小化，选区能看到留言。',true);
+   else if(!matched&&result.giftRows)note(first?'已识别已有礼物，接下来只响应新记录。':'识别到礼物行，按本机礼物规则处理。');
+   else if(!matched)note(lines?'已识别到文字，暂未找到留言。请把选区缩到聊天气泡，保留昵称、冒号和正文，排除通知和输入框。':'暂未识别到文字。请确认互动消息窗口没有最小化，选区能看到留言。',true);
    else note('绿色框标出识别到的留言。画面只在这台电脑上处理。');
    let pick=null,matchedRule=null;
    for(const row of rows){
@@ -369,7 +376,7 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
      if(!row.filtered&&!result.hold&&!notices.paused){
        const previous=r.groups.find(g=>g.text===row.text&&!g.done&&g.origin?.key===a.origin?.key);
        row.group=r.receive(row.text,a.origin);
-       if(!first&&a.mode!=='review'){
+       if(!first&&a.mode!=='review'&&!row.fact&&!row.manual){
          const rule=tools?.match(row.group);
          if(rule&&(!matchedRule||rule.priority>=matchedRule.rule.priority))matchedRule={row,rule}
        }
@@ -392,46 +399,58 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    }else if(!a.rows.length&&!a.hadRows){
      put('lastRead',matched?'等待新留言。':'还没有读到留言。选区没问题的话，发一条新弹幕试试。')
    }
+   if(pick?.fact)matchedRule=null;
    if(matchedRule){
      if(pick&&pick!==matchedRule.row)pick.reason='优先处理命中规则的留言';
      pick=matchedRule.row;pick.topic='关键词 · '+matchedRule.rule.words
    }
-   if(pick){
-     const g=pick.group;
-     const windows=!pick.recording&&(a.mode!=='smart'||!director.status?.voice?.online);
-     const noVoice=windows&&!director.windowsAllowed&&!matchedRule;
-     const skip=blocker(a)||(noVoice?(director.bankName?'语音包中没有这句录音':'慧慧已关，未匹配原声规则'):'')||(!g||!r.groups.includes(g)?'留言已退出队列':'');
-     if(skip)pick.reason=skip;
-     else{
-       welcome.yieldToViewer();tools?.yieldToViewer();
-       a.turn=pick;tools?.selected(g);
-       g.model=matchedRule?'':pick.model;g.online=!!pick.online;
-       if(matchedRule){
-         try{
-           const outcome=tools.execute(g,matchedRule.rule);
-           if(outcome){pick.reason=outcome;pick.finished=true;a.turn=null}
-         }catch(e){pick.reason=e.message;pick.finished=true;a.turn=null}
-         update();return
-       }
-       if(pick.online)a.remaining--;
-       director.automatic(g,async(id,signal)=>{
-         try{
-           const reply=await request('answer',{id,ticket:pick.ticket},signal);
-           if(a===source&&a.mode==='smart'){
-             a.remaining=reply.remaining;
-             if(reply.skipped)pick.reason=reply.skipped
-           }
-           return reply
-         }catch(e){
-           if(pick.online&&!signal.aborted&&!notices.paused)a.off='在线回应失败，已暂停计费请求。请检查服务后重新接入。';
-           throw e
-         }finally{
-           if(a===source&&a.mode==='smart'&&!a.remaining&&!a.off&&!director.bankName&&director.status?.voice.online)a.off='本次在线轮次已用完，仅看留言'
-         }
-       },windows)
-     }
-   }
+   if(pick)routePick(a,pick,matchedRule);
+   if(!first)insight?.observe(rows,result);
    update()
+ }
+ function routePick(a,pick,matchedRule){
+   const g=pick.group;
+   const entry=pick.fact&&insight?.find(pick.fact);
+   if(pick.fact&&(factsChanging||!entry)){
+     pick.reason='资料已更新，请等新提问';return
+   }
+   if(entry){
+     const saved=studio.phrases.find(p=>director.acceptsPhrase(p)&&p.line===entry.reply);
+     if(saved)matchedRule={row:pick,rule:{type:'recording',value:saved.id,move:'nod',words:'资料库'}};
+     if(g)g.fact=entry.id
+   }
+   const windows=!pick.recording&&(pick.localOnly||a.mode!=='smart'||!director.status?.voice?.online);
+   const noVoice=windows&&(!director.windowsAllowed||entry&&director.bankName)&&!matchedRule;
+   const skip=blocker(a)||(noVoice?(director.bankName?'语音包中没有这句录音':'慧慧已关，未匹配原声规则'):'')||(!g||!r.groups.includes(g)?'留言已退出队列':'');
+   if(skip){pick.reason=skip;if(entry&&noVoice)pick.manual=true}
+   else{
+     welcome.yieldToViewer();tools?.yieldToViewer();
+     a.turn=pick;tools?.selected(g);
+     g.model=matchedRule?'':pick.model;g.online=!matchedRule&&!!pick.online;
+     if(matchedRule){
+       try{
+         const outcome=tools.execute(g,matchedRule.rule);
+         if(outcome){pick.reason=outcome;pick.finished=true;a.turn=null}
+       }catch(e){pick.reason=e.message;pick.finished=true;a.turn=null}
+       return
+     }
+     if(pick.online)a.remaining--;
+     director.automatic(g,async(id,signal)=>{
+       try{
+         const reply=await request('answer',{id,ticket:pick.ticket},signal);
+         if(a===source&&a.mode==='smart'){
+           a.remaining=reply.remaining;
+           if(reply.skipped)pick.reason=reply.skipped
+         }
+         return reply
+       }catch(e){
+         if(pick.online&&!signal.aborted&&!notices.paused)a.off='在线回应失败，已暂停计费请求。请检查服务后重新接入。';
+         throw e
+       }finally{
+         if(a===source&&a.mode==='smart'&&!a.remaining&&!a.off&&!director.bankName&&director.status?.voice.online)a.off='本次在线轮次已用完，仅看留言'
+       }
+     },windows)
+   }
  }
  function draw(a,changed){
    const paint=watch.getContext('2d');
@@ -445,8 +464,20 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    put('watchTime',stamp()+(changed?' · 画面已更新':' · 画面未变'))
  }
  function cancelAuto(why){
+   tools?.cancelGiftVoice?.()
    if(director.job?.automatic)director.cancel(why);
    else if(r.pending?.automatic||r.reply?.automatic)r.skip()
+ }
+ async function synchronizeFacts(facts){
+   const a=source;
+   if(!a?.running)return;
+   if(a.starting)throw Error('弹幕连接中，稍后再保存资料。');
+   factsChanging=true;
+   try{
+     if(r.waiting?.fact||r.pending?.fact)cancelAuto('资料已更新，等下一条提问');
+     await request('facts',{facts});
+     if(a!==source)throw Error('弹幕来源已切换，请核对当前房间。')
+   }finally{factsChanging=false}
  }
  function wipeRows(){
    $('readList').replaceChildren();
@@ -558,7 +589,7 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
        $('readList').replaceChildren();put('lastRead','')
      }else{
        a.running=true;
-       const state=await request('startReader',a.settings);
+       const state=await request('startReader',{...a.settings,facts:insight.entries()});
        if(source!==a)return;
        pace.reset();
        put('engineNote',[state.engine,state.notice].filter(Boolean).join(' · '))
@@ -637,12 +668,16 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    card.querySelector('button:not([disabled])')?.focus({preventScroll:true})
  });
  bind('dismissReply',()=>cancelAuto('已跳过这句'));
- bind('suspendReplies',()=>{
-   if(!source)return;
-   source.suspended=!source.suspended;
-   if(source.suspended){cancelAuto('已暂停自动回应');welcome.yieldToViewer();pace.stop()}
+ function holdAutomation(value){
+   if(manualHold===value)return;
+   manualHold=value;
+   if(value){
+     if(source)cancelAuto('已暂停自动回应');
+     welcome.yieldToViewer();pace.stop();tools?.yieldToViewer();tools?.cancelGiftVoice?.()
+   }
    update()
- });
+ }
+ bind('suspendReplies',()=>holdAutomation(!manualHold));
  function event(e){
    if(e.type==='ASSIST_FAILED'||e.type==='SERVICE_FAILED')notices.warn('assist','回复或配音服务失败，请检查服务配置、网络和可用额度。');
    if(e.type==='WELCOME_FAILED')notices.warn('welcome','欢迎语准备失败，已暂停定时欢迎。请检查本机声音。');
@@ -672,14 +707,21 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    update()
  }
  function dispose(){disposed=true;stopReader(undefined,false);stopWindow(undefined,false);welcome.dispose()}
- update();return {event,update,dispose,reviewMessage,openRules:pace.open,
+ update();return {event,update,dispose,reviewMessage,openRules:pace.open,synchronizeFacts,
+   attachInsight(callbacks){insight=callbacks},
    get modelVerified(){return pace.verified},
+   formatChanged(){
+     if(r.waiting?.fact||r.pending?.fact||director.job?.automatic||r.pending?.automatic)cancelAuto('栏目已切换，未播的自动回应已取消')
+   },
    get state(){return {window:!!host?.presented,size:host?.presented?host.width+' × '+host.height:'',model:source?.settings.model,limit:source?.settings.limit,reading:!!source?.running&&!source.cropping,cropping:!!source?.cropping,
      origin:source?.origin,mode:source?.mode,rows:source?.rows||[],stats:pace.stats,remaining:source?.remaining,hold:notices.paused,
      auto:pace.respond,connected:!!source,engine:$('engineNote').textContent}},
    get pendingHuman(){return notices.paused},
    get captureMode(){return source?.cropping||source&&!source.running?'crop':source?.mode},
-   get repliesPaused(){return !!(source?.off||source?.suspended)},connect(next){tools=next;update()},capture:()=>source?.origin,
-   sourceChanged(){hint='';update()},importWelcome:welcome.importWelcome,speech:(line,signal)=>request('welcome',{line},signal),
+   get repliesPaused(){return !!(source?.off||manualHold)},get manualHold(){return manualHold},holdAutomation,
+   get canHost(){return welcome.ready()&&!welcome.dueSoon&&pace.quiet&&!pace.stats.arrival},
+   hostLine:line=>welcome.insert('host','',line),cancelHost:welcome.cancelHost,
+   connect(next){tools=next;update()},capture:()=>source?.origin,
+   sourceChanged(){hint='';update()},importWelcome:welcome.importWelcome,speech:(line,signal,windows=false)=>request(windows?'windowsSpeech':'welcome',{line},signal),
    addWelcome:values=>welcome.append(values),clearDefaultWelcomes:welcome.clearDefaults}
 }

@@ -18,7 +18,7 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
    director.queueRecorded(phrase);change=false
  }
  function shortClips(held){
-   const list=studio.phrases.filter(p=>p.actor===r.actor.id);
+   const list=studio.phrases.filter(p=>director.acceptsPhrase(p));
    const disabled=r.phase!=='story'||r.muted||held||r.canSkip&&!change;
    const key=JSON.stringify([r.actor.id,disabled,change,list.map(p=>p.id)]);
    if(key===clipKey)return;
@@ -64,7 +64,7 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
    put('airSeconds',until&&v.duration?String(Math.ceil(v.next)):'—');$('airProgress').value=v.progress;
    $('line05').dataset.tone=held?'urgent':item?'active':'rest';
    $('lineActions').hidden=held||!item;$('helpActions').hidden=!held;
-   $('lineReplace').hidden=!!r.reply;$('lineReplace').disabled=!studio.phrases.some(p=>p.actor===r.actor.id);
+   $('lineReplace').hidden=!!r.reply;$('lineReplace').disabled=!studio.phrases.some(p=>director.acceptsPhrase(p));
    put('lineReplace',change?'取消换句':'换一句');
    const urgent=$('humanLines').textContent;
    if(held){
@@ -86,11 +86,15 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
    put('airPlay',needs?$('quickLocal').hidden?'选择故事':$('quickLocal').textContent:r.phase==='stopped'?'解除急停':r.busy?'暂停':r.phase==='manual'?'关麦并继续':r.phase==='paused'?'继续':'播放');
    $('airPlay').disabled=needs?!$('quickLocal').hidden&&$('quickLocal').disabled:$('play').disabled;
    $('airTake').disabled=$('take').disabled||r.phase==='manual';
-   put('airMute',r.muted?'恢复声音':'静音');
-   put('airSuspend',held||live.repliesPaused||!state.auto?'恢复回应':'暂停回应');
-   $('airSuspend').disabled=held||!state.reading||state.mode==='review';
-   const next=r.queue[r.index+1];
-   put('airFollowing',next?'下一篇　'+next.title:'已到最后一篇');
+   put('airMute',r.muted?'恢复节目声':'节目静音');
+   $('airMute').setAttribute('aria-pressed',String(r.muted));
+   const left=r.queue.slice(r.index+1).reduce((s,item)=>s+item.clips.reduce((n,c)=>n+c.duration,0),Math.max(0,v.duration-v.elapsed));
+   put('airLeft',left?'本轮剩 '+stamp(left):'');
+   put('airSuspend',live.manualHold?'恢复互动':'暂停互动');
+   $('airSuspend').disabled=held;
+   const next=r.queue[r.nextIndex];
+   put('airFollowing',next?(r.nextIndex===0?'循环回到　':'下一篇　')+next.title:'本篇结束后停止');
+   put('airNext',r.nextIndex===0?'回到第一篇':'下一篇');
    $('airNext').disabled=!next||$('queueNext').disabled||held
  }
  bind('airPlay',()=>{
@@ -99,10 +103,7 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
  });
  bind('airTake',()=>action('take'));bind('airMute',()=>action('mute'));
  bind('airRules',live.openRules);bind('airOutput',()=>go('output'));
- bind('airSuspend',()=>{
-   if(!live.state.auto){$('chatEnabled').click();if(!live.repliesPaused)return}
-   if(!$('suspendReplies').hidden)$('suspendReplies').click();else live.openRules()
- });
+ bind('airSuspend',()=>live.holdAutomation(!live.manualHold));
  bind('airNext',()=>$('queueNext').click());
  bind('lineSkip',()=>action('skip'));
  bind('lineReplace',()=>{change=!change;shortClips(false);if(change)$('shortcuts05 button')?.focus()});

@@ -2,7 +2,7 @@
 // local main page. The helper processes have no access to API keys.
 import {spawn,execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {PublicError} from './assist.mjs';
@@ -11,8 +11,10 @@ import {windowsVoice} from './speech.mjs';
 import {helloLine,welcomeLine} from './public/providers.mjs';
 
 const helpers={
+ BroadcastAwake:'51a4577bc9878fad6ef45dbf3dd5b4b98405ecdd58f0f882b32cc6b8bbd89f5a',
  ProgramWindow:'a095f25b1c0a81cc2221c0a1735f1ebb253bfd8b377493c82b20b38066e103b4',
  MessageReader:'8ec0bb8591ac3681a2d065595cb9aeaeddd585cbc049bfc09ad4664f853177a9',
+ 'reader/MessageReader':'4675f2e85ad3944832e31a69136d60ab651d69a61bbec452d764c08f829dfabe',
  WindowList:'dd78ba8f7da5af79d7b2dcbf218862e131ac1a8f33a9d9e47ef6ef199f2eef5f',
  'reader/RapidReader':ocrFiles['RapidReader.exe']
 };
@@ -68,16 +70,46 @@ function imagePipe(name,args){
  return {next,close,get closed(){return closed}}
 }
 
+// An idle inhibitor is bound to the controller pipe, never to a saved power plan.
+function keepScreen(){
+ let child=null,state='off';
+ return function update(enabled){
+   if(!enabled){
+     const active=child;child=null;state='off';
+     if(active)active.stdin.end();
+     return state
+   }
+   if(state!=='off')return state;
+   state='starting';
+   try{
+     const job=child=spawn(verifiedHelper('BroadcastAwake'),[],{stdio:['pipe','pipe','ignore'],windowsHide:true,env:desktopEnv()});
+     function failed(){
+       if(job!==child)return;
+       child=null;state='failed';job.stdin.end()
+     }
+     job.once('error',failed);job.once('exit',failed);job.stdin.on('error',failed);
+     const lines=createInterface({input:job.stdout});
+     lines.once('line',line=>{
+       if(job!==child)return;
+       if(line==='AWAKE')state='on';else failed()
+     })
+   }catch{state='failed'}
+   return state
+ }
+}
+
 export function createDesktop(){
+ const awake=keepScreen();
  let output=null,reader=null,preparing=null,greeting=null,readerOptions=null;
  function useWindows(options,reason='快速识别不可用'){
-   const next=imagePipe('MessageReader',options.args);
+   const helper=existsSync(new URL('./reader/MessageReader.exe',import.meta.url))?'reader/MessageReader':'MessageReader';
+   const next=imagePipe(helper,options.args);
    reader?.close();reader=next;
    options.engine='Windows';options.notice=reason+'，已切换到 Windows 识别。'
  }
  function stopWindow(){output?.close();output=null}
  function stopReader(){readerOptions=null;reader?.close();reader=null;preparing?.abort();preparing=null}
- function dispose(){stopWindow();stopReader();greeting?.abort();greeting=null}
+ function dispose(){awake(false);stopWindow();stopReader();greeting?.abort();greeting=null}
  async function handle(op,data){
    switch(op){
     case 'windows':return listWindows();
@@ -117,7 +149,7 @@ export function createDesktop(){
      if(!reader)fail('请先选择互动消息区，再开始识别。');
      if(data.length<33||data.toString('hex',0,8)!=='89504e470d0a1a0a'||data.toString('ascii',12,16)!=='IHDR'||data.readUInt32BE(16)>1800||data.readUInt32BE(20)>2000)fail('留言区域太大或格式不对，请重新框选。',400);
      const opts=readerOptions,started=performance.now();
-     if(opts.slowFrames===3)useWindows(opts,'增强识别连续三帧超过 300 毫秒');
+     if(opts.slowFrames===3)useWindows(opts,'增强识别连续三帧较慢且无结果');
      let result;
      try{result=await reader.next(data)}
      catch(e){
@@ -125,14 +157,15 @@ export function createDesktop(){
        useWindows(opts);result=await reader.next(data)
      }
      const timing={engine:opts.engine,notice:opts.notice,ms:Math.round(performance.now()-started)};
-     if(!opts.cold&&opts.engine!=='Windows'&&timing.ms>300){
+     const parts=/^OK (\d+) ([\w+/=]*)$/.exec(result);
+     if(!parts)fail('本机识别出错，请重新选区。');
+     // Slow but readable frames still carry chat, help requests and gifts.
+     if(!opts.cold&&opts.engine!=='Windows'&&timing.ms>300&&!parts[2]){
        opts.slowFrames++;
-       if(opts.slowFrames===3)timing.notice='连续三帧较慢，下一帧改用 Windows 识别。';
+       if(opts.slowFrames===3)timing.notice='连续三帧较慢且未读到互动，下一帧改用 Windows 识别。';
        return {...timing,slow:true}
      }
      opts.slowFrames=0;opts.cold=false;
-     const parts=/^OK (\d+) ([\w+/=]*)$/.exec(result);
-     if(!parts)fail('本机识别出错，请重新选区。');
      const messages=[],bands=[],gifts=[],joins=[];
      const rows=Buffer.from(parts[2],'base64').toString('utf8').split('\n').filter(Boolean);
      for(const row of rows.slice(-16)){
@@ -163,5 +196,5 @@ export function createDesktop(){
     default:fail('没有该桌面操作。',404)
    }
  }
- return {handle,dispose}
+ return {awake,handle,dispose}
 }

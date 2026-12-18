@@ -59,7 +59,8 @@ body.console:is([data-mode=simple],[data-mode=live]) .matArea .portrait{border-r
 body.console:is([data-mode=simple],[data-mode=live]) .matArea #previewProblem{font-size:15px}
 body.console #visualInfo,body.console #visualTools{justify-content:space-between;line-height:1.4}
 #visualInfo strong,#storyList05 strong,.airRow strong,#airFollowing{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#visualInfo span{white-space:nowrap}
+#visualInfo span{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+body.console #visualInfo #quickGift{flex:none;color:#72d9cd;font-size:14px;min-height:32px;white-space:nowrap}
 body.console[data-mode=simple] .desk :is(.sheet05,.preview) h2{font-size:clamp(21px,1.74vw,29px);display:flex;align-items:center;gap:13px;line-height:1.5}
 .easy05 i{font:700 21px/1 system-ui;background:var(--blue05);color:#031b2c;border-radius:50%;width:39px;aspect-ratio:1;display:grid;place-items:center}
 #dropStory{display:grid;place-items:center;padding:clamp(10px,2.3vh,30px) 8px;border:2px dashed #45617c;border-radius:9px;color:#bed0e2;cursor:pointer;font-size:17px}

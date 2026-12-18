@@ -4,17 +4,19 @@ param([Parameter(Mandatory)][string] $Package)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $zip = (Resolve-Path -LiteralPath $Package).ProviderPath
-$expected = 'fd199c5da26dc728319b94eaf020c3b18badabd086c6ab45676503fe8b9de226'
-if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected) {
-    throw '校验值不一致。请使用 NightDesk-0.5.2-Windows.zip 原始发行包。'
+$expected = '7f968687cbb6a22d33fe9c928710d37415bd0adc9b014d0cd1502c50ad3c409b'
+$actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+$preview = $actual -eq '12ef558be825e7f69fb8b0e9220c76c95d6dcdc25f263cd3f5085db5ffa08848'
+if (!$preview -and $actual -ne $expected) {
+    throw '校验值不一致。请使用本版原始 Windows ZIP 或 v0.5.3-preview.1 的 Windows 预览包。'
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $programs = @(
-    '启动夜读电台.exe',
     'app/LocalVoice.exe', 'app/LocalVault.exe', 'app/MessageReader.exe',
-    'app/ProgramWindow.exe', 'app/WindowList.exe', 'app/runtime/node.exe'
+    'app/ProgramWindow.exe', 'app/WindowList.exe', 'app/BroadcastAwake.exe', 'app/runtime/node.exe'
 )
+if (!$preview) { $programs += '启动夜读电台.exe' }
 foreach ($part in @('app', 'app/runtime','app/reader','app/reader/licenses')) {
     $path = Join-Path $root $part
     if ($part.StartsWith('app/reader') -and !(Test-Path -LiteralPath $path)) {
@@ -27,7 +29,7 @@ foreach ($part in @('app', 'app/runtime','app/reader','app/reader/licenses')) {
 }
 $archive = [IO.Compression.ZipFile]::OpenRead($zip)
 try {
-    $prefix = 'NightDesk-0.5.2/'
+    $prefix = if ($preview) { 'NightDesk-布局预览/NightDesk-0.5.3/' } else { 'NightDesk-0.5.3/' }
     $readerFiles = '^' + [regex]::Escape($prefix) + 'app/reader/(?:licenses/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$'
     $queue = @()
     foreach ($item in $archive.Entries) {
@@ -54,7 +56,9 @@ try {
         $destination = Join-Path $root ($entry.FullName.Substring($prefix.Length))
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination, $false)
     }
-    Write-Host "$($programs.Count) 个组件及许可文件已就绪，本次补齐 $($queue.Count) 个。请双击根目录的「启动夜读电台.exe」。"
+    Write-Host "$($programs.Count) 个组件及许可文件已就绪，本次补齐 $($queue.Count) 个。"
+    if ($preview) { Write-Host '在源码根目录运行 .\app\runtime\node.exe .\app\server.mjs --layout-preview --open' }
+    else { Write-Host '请双击根目录的「启动夜读电台.exe」。' }
 } finally {
     $archive.Dispose()
 }

@@ -11,7 +11,7 @@ export class Sound {
   this.wave=new Float32Array(512);this.buffers=new Map();this.events=[];this.rain=null;this.live=null;
   this.lanes={story:gain(.85,this.analyser),reply:gain(.84,this.analyser),rain:gain(.13,this.master),fx:gain(.11,this.master),monitor:gain(.7,this.master)};
   this.duck=gain(1,this.master);this.lanes.rain.disconnect();this.lanes.rain.connect(this.duck);
-  this.duringSpeech=1;this.until=0;this.target=1;
+  this.duringSpeech=.52;this.until=0;this.target=1;
   this.films=new StoryFilms(this.ctx,this.lanes.story);
   this.mix=new LocalMix(this);
   for(const k in levels)if(Number.isFinite(levels[k]))this.level(k,levels[k]);
@@ -51,9 +51,9 @@ export class Sound {
   if(!b.length||b.duration<=0||b.duration>1200)throw Error('单条录音需在 20 分钟以内');
   return b
  }
- async localSamples(){
+ async localSamples(samples){
   const available=[];
-  await Promise.all(Array.from({length:9},async(_,i)=>{
+  await Promise.all(samples.map(async i=>{
     try{
       const r=await fetch('/sample/'+i+'.wav',{signal:AbortSignal.timeout(4000)});
       if(!r.ok)return;
@@ -108,20 +108,21 @@ export class Sound {
   }
   this.cancelPreview();this.cancelFx()
  }
- preview(key,speed=1){
+ preview(key,speed=1,finished){
    if(this.live)throw Error('为免串音，请先暂停节目再试听');
    const b=this.buffers.get(key);if(!b)throw Error('音色未就绪');
    this.cancelPreview();const n=this.ctx.createBufferSource();this.monitor=n;
    n.buffer=b;n.playbackRate.value=speed;n.connect(this.lanes.monitor);
-   n.onended=()=>{if(this.monitor===n)this.monitor=null;n.disconnect()};n.start();
+   n.onended=()=>{if(this.monitor===n)this.monitor=null;n.disconnect();finished?.()};n.start();
  }
  cancelPreview(){if(this.monitor){const n=this.monitor;this.monitor=null;n.onended=null;try{n.stop()}catch{}n.disconnect()}}
- setBed(key,style){
+ setBed(key,style,disabled=false){
    const active=!!this.rain;
-   this.quiet();this.bed=key;
+   this.quiet();this.bed=key;this.bedDisabled=disabled;
    if(active)this.ambience(style)
  }
  ambience(style){
+   if(this.bedDisabled)return;
    if(this.rain&&(this.bed||this.background===style))return;
    if(this.bed){
      const track=this.buffers.get(this.bed);

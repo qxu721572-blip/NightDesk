@@ -1,0 +1,71 @@
+#airInfo{grid-template-columns:minmax(0,1fr) auto auto;gap:14px}
+#airInfo>:first-child,#modeFooter>.button05{min-width:0}
+#airQueueTools{display:grid;text-align:center;gap:4px;align-content:center}
+#airLeft{font-variant-numeric:tabular-nums;font-size:14px}
+#modeFooter #airMonitor[aria-pressed=true]{color:#68e9ce;border-color:#43bca6;background:#133b39}
+#modeFooter #airMute[aria-pressed=true]{background:#7f243e;color:#fff}
+#modeFooter #airFollowing{min-width:0;flex:1;text-align:right}
+body.console dialog.tools05{width:min(730px,94vw);max-height:92dvh;overflow:auto;overscroll-behavior:contain}
+body.console dialog.tools05[open]{gap:14px;padding:22px}
+.tools05 :is(p,ol){margin:0;color:#b2c5da;line-height:1.7;font-size:15px}
+.tools05 :is(h2,h3){margin:0}
+.tools05 button{white-space:nowrap}
+.tools05 #deviceHeading{color:var(--mint05)}
+.tools05 #deviceNote{color:#ffcb8d;min-height:1.7em}
+body.console .tools05 #broadcastDevice{flex:1 1 240px;min-width:0}
+@media(max-width:1170px){body.console[data-mode=live] #modeFooter button{padding-inline:10px;font-size:15px}#airInfo{gap:8px}#airClock strong{font-size:34px}}
+@media(max-width:630px){#airInfo{grid-template-columns:minmax(0,1fr) auto}#airQueueTools{grid-row:2;grid-column:1/-1;display:flex;align-items:center;gap:12px}#airInfo #airTitle{font-size:20px}}
+
+body.console #modeBar #airSkills,body.console #modeBar #easySkills,#topBar #skillDesk{color:var(--mint05,#64e0c1);background:#113130;border:1px solid #27615a}
+#hostInfo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;border-top:1px solid #345168;padding-top:14px;font-size:14px}
+#hostInfo #airHostState{color:#78d4ff}
+#hostInfo #airAutoStat{white-space:nowrap}
+#onAir .hostActions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+body.console #onAir .hostActions button{padding:8px 14px;min-height:39px;font-size:15px}
+body.console #onAir .hostActions #airAway{margin-left:auto;border-color:#378777;color:#78ecd1;background:#14352f}
+body.console #onAir .hostActions #airAway[aria-pressed=true]{background:#60502d;color:#fff1cb;border-color:#dea855}
+.skillControl{border:1px solid #31515e;background:#12242e;padding:17px;border-radius:11px;display:grid;gap:12px}
+.skillControl #skillClock,.tools05 #skillSaved,.tools05 #awaySummary{color:#6ce0c5}
+.tools05 #skillSaved{font-size:14px}
+.skillFields,.switchList{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+body.console .tools05 .skillFields label{font-size:14px;display:grid;gap:6px;color:#a9bfd3}
+.switchList{grid-template-columns:repeat(2,minmax(0,1fr))}
+#skillWelcomeRow[hidden]{display:none}
+#skillWelcomeRow label{font-size:14px;display:flex;align-items:center;gap:10px}
+#skillWelcomeState{flex:1 1 230px;color:#adc2d9;font-size:14px;line-height:1.55}
+body.console .panel05 .switchList button{position:relative;display:grid;gap:4px;text-align:left;padding:11px 56px 11px 14px}
+.switchList button:after{content:"";position:absolute;top:calc(50% - 9px);right:14px;width:33px;height:18px;border-radius:16px;background:radial-gradient(circle at 9px 9px,#d8dfed 6px,transparent 7px),#526072}
+.switchList button[aria-checked=true]:after{background:radial-gradient(circle at 24px 9px,#0b393b 6px,transparent 7px),#6fe6c5}
+.switchList button span{color:#a4b6cf;font-size:13px}
+.tools05 .skillHelp,.tools05 #skillAdd p{font-size:14px}
+.tools05 summary{cursor:pointer;color:#94d8ff}
+.tools05 details[open] summary{margin-bottom:10px}
+.tools05 pre{padding:12px;background:#0e151e;white-space:pre-wrap}
+.tools05 #skillFileStatus{white-space:pre-line;margin-top:10px}
+.tools05 #skillLines{line-height:1.9;padding-left:20px;margin-bottom:0}
+#awaySummary:empty{display:none}
+@media(max-width:1400px){body.console[data-mode=live] #modeBar{gap:10px}body.console[data-mode=live] #modeBar button{font-size:15px}body.console[data-mode=live] #modeBar .title05 span{display:none}}
+@media(max-width:1200px){body.console[data-mode=live] #modeBar .title05{display:none}#modeBar .status05 button::before{display:none}body.console #onAir .hostActions button{font-size:14px;min-height:34px;padding:6px 8px}}
+@media(max-height:800px){#hostInfo{padding-top:8px}#line05{gap:8px}#lineText{font-size:22px}body.console[data-mode=live] #onAir{gap:9px}}
+@media(max-width:600px){.skillFields,.switchList{grid-template-columns:1fr}#hostInfo{flex-wrap:wrap}#modeBar #airSkills{order:0}}
+.musicSliders{display:grid;gap:20px;padding:18px;border-radius:12px;background:#101924}
+body.console .panel05 .musicSliders label{display:grid;grid-template-columns:minmax(105px,1fr) minmax(70px,2fr) 50px}
+.musicSliders output{text-align:right;color:#91dfcd;font-variant-numeric:tabular-nums}
+.musicSliders input{min-width:0}
+#airMusic{max-width:44%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.console #cueRoom{width:min(1100px,95vw)}
+#cueRoom .cueVoices{display:grid;grid-template-columns:minmax(0,1fr) 102px auto minmax(0,1fr) 102px auto;gap:10px;align-items:end}
+#cueRoom .cueVoices label{display:grid;gap:4px;color:#a7bdd5;font-size:14px;min-width:0}
+#cueRoom select{min-width:0;height:43px}
+#cueRoom .cueTools{gap:8px}
+#cueRoom .cueTools label{display:flex;gap:10px;align-items:center;white-space:nowrap}
+body.console #cueRoom button{padding:8px 14px;min-height:42px;font-size:15px}
+#cueRoom #cueText{display:block;resize:vertical;flex:1 0 220px;min-height:200px;background:#0a101a;border-color:#314461;line-height:1.95;color:#eef4fb;padding:16px 18px;font-size:18px;white-space:pre-wrap}
+#cueRoom .cueInsert select{flex:1}
+#cueRoom #cueStatus,#cueSaved{color:#78dfca}
+#cueRoom .smallCue,#cueRoom span{font-size:14px}
+#cueRoom #cueStop:not(:disabled){color:#ffad9e;border-color:#a85557}
+@media(max-width:850px){#cueRoom .cueVoices{grid-template-columns:minmax(0,1fr) 89px auto}#cueRoom .cueTools{flex-wrap:wrap}}
+#movieFit label{flex:1}
+body.console #onAir .hostActions #airCast{color:#94dcff}
+@media(max-width:1260px){body.console #onAir .hostActions{gap:6px}body.console #onAir .hostActions button{font-size:14px;padding-inline:8px}#airMusic{max-width:34%}}

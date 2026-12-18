@@ -83,6 +83,7 @@ export function paint(root,v){
  }
  const a=v?.actor||{},s=v?.scene||{},c={...a,...s};
  root.dataset.backdrop=String(a.id==='nd-backdrop');
+ if(a.movie&&root.style.getPropertyValue('--actor-zoom')!==String(a.zoom||1))root.style.setProperty('--actor-zoom',a.zoom||1);
  const picture=scenery(s)?stillURL(s.id):null;
  if(picture||s.style==='none'){
    const background=picture?'url("'+picture+'")':'none';

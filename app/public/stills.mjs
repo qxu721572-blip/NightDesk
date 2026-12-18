@@ -47,6 +47,7 @@ export function forgetStill(id){
  const old=originals.get(id);if(old?.url)URL.revokeObjectURL(old.url);
  originals.delete(id)
 }
+export const wideArt=id=>originals.get(id)?.wide===true;
 export function backdropImage(id){
  if(current?.id===id&&current.video.readyState>=2)return current.video;
  return originals.get(id)?.img
@@ -92,3 +93,5 @@ export function paintStill(root,id){
  if(originals.has(id)){show();return}
  library('get',id).then(entry=>openStill(entry)).then(show).catch(()=>{if(problem&&root.contains(image))problem.textContent='这张图片没有在本机加载。'})
 }
+
+export {startLights,activeLights,drawLights} from './lights.mjs';

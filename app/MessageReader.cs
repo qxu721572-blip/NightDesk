@@ -37,7 +37,8 @@ internal static class MessageReader {
         throw new MissingMethodException();
     }
     static void Read(OcrEngine engine,Bitmap src,ReaderRows replies){
-        double zoom=Math.Min(1.4,Math.Min(2500.0/src.Width,2400.0/src.Height));
+        // At 2x, small text in the narrow floating message panel lands on whole pixels.
+        double zoom=Math.Min(src.Width<=480?2.0:1.4,Math.Min(2500.0/src.Width,2400.0/src.Height));
         int w=(int)(src.Width*zoom),h=(int)(src.Height*zoom);
         byte[] raw=new byte[w*h*4];
         using(var enlarged=new Bitmap(w,h,PixelFormat.Format32bppArgb)){
@@ -74,11 +75,28 @@ internal static class MessageReader {
         }
         return false;
     }
+    // Video Channels can lay out the dim nickname and the bright message as two
+    // OCR lines on the same baseline. Only join adjacent boxes at an explicit colon.
+    sealed class Part {
+        public string Text;
+        public double Left,Right,Top,Bottom;
+        public bool StartsMessage(Part body){
+            var head=Text.TrimEnd();
+            if(head.Length<2||head.Length>37||!(head.EndsWith(":")||head.EndsWith("：")))return false;
+            if(body.Text.IndexOfAny(new[]{':','：'})>=0)return false;
+            double small=Math.Min(Bottom-Top,body.Bottom-body.Top);
+            double overlap=Math.Min(Bottom,body.Bottom)-Math.Max(Top,body.Top);
+            double gap=body.Left-Right;
+            return small>0&&overlap>=small*.7&&gap>=-small*.15&&gap<=small*1.45;
+        }
+    }
     static int ReadRows(OcrEngine engine,byte[] raw,int w,int h,int offset,ReaderRows replies){
         int end=offset;
         using(var image=SoftwareBitmap.CreateCopyFromBuffer(AsBuffer(raw),BitmapPixelFormat.Bgra8,w,h-offset,BitmapAlphaMode.Ignore)){
             var result=AwaitText(engine.RecognizeAsync(image));
+            Part previous=null;
             foreach(var line in result.Lines){
+                if(line.Words.Count==0)continue;
                 var value=new StringBuilder();
                 double top=h,bottom=0;
                 foreach(var word in line.Words){
@@ -88,8 +106,21 @@ internal static class MessageReader {
                     bottom=Math.Max(bottom,rect.Y+rect.Height);
                 }
                 end=Math.Max(end,offset+(int)Math.Ceiling(bottom));
-                replies.Add(value.ToString(),offset+top,offset+bottom,h);
+                var last=line.Words[line.Words.Count-1].BoundingRect;
+                var current=new Part{Text=value.ToString(),Top=offset+top,Bottom=offset+bottom,
+                    Left=line.Words[0].BoundingRect.X,Right=last.X+last.Width};
+                if(previous!=null){
+                    if(previous.StartsMessage(current)){
+                        // An OCR artefact inside a badge must never expose the rest of the nickname.
+                        var label=previous.Text.Normalize(NormalizationForm.FormKC).Replace(":","");
+                        replies.Add(label+":"+current.Text,Math.Min(previous.Top,current.Top),Math.Max(previous.Bottom,current.Bottom),h);
+                        previous=null;continue;
+                    }
+                    replies.Add(previous.Text,previous.Top,previous.Bottom,h);
+                }
+                previous=current;
             }
+            if(previous!=null)replies.Add(previous.Text,previous.Top,previous.Bottom,h);
         }
         return end;
     }

@@ -2,6 +2,7 @@
 import http from 'node:http';
 import {createDesktop} from './desktop.mjs';
 import {loadVoiceBank} from './voice-bank.mjs';
+import {formatFor} from './public/skill-plan.mjs';
 import {createListener} from './listener.mjs';
 import {createBridge} from './bridge.mjs';
 import {createAssist,PublicError} from './assist.mjs';
@@ -50,8 +51,8 @@ function localClip(i){
   }catch{return null}
 }
 const pages=new Map([['/','index.html'],['/stage','stage.html'],['/remote','remote.html'],['/output','out.html']]);
-for(const file of ['livemode.mjs','livemode.css','audition.mjs','air-panel.mjs','liveguide.mjs','vendor/driver.js.mjs','vendor/driver.css','assistant-actions.mjs','assistant-panel.mjs','assistant-commands.mjs','assistant-settings.mjs','assistant.css','workbench.css','workbench.mjs','shelf.mjs','scene-groups.mjs','scenes.mjs','scripts.mjs','stills.mjs','radio.css','stage.css','app.mjs','core.mjs','sound.mjs','film.mjs','packs.mjs','portrait.mjs','companion.mjs','storage.mjs','providers.mjs','director.mjs','studio.mjs','archive.mjs','stagefeed.mjs','mix.mjs','out.mjs','trial.mjs','operator.mjs','mouth.mjs','onboard.mjs','onboard.css','channels.mjs','rooms.mjs','routes.mjs','wizard.mjs','keys.mjs','alerts.mjs','interaction.mjs','crop.mjs','live.mjs','welcome.mjs','rolepack.mjs','movies.mjs']) pages.set('/'+file,file);
-const type={'html':'text/html; charset=utf-8','css':'text/css; charset=utf-8','mjs':'text/javascript; charset=utf-8'};
+for(const file of ['framing.mjs','lights.mjs','frame-pack.mjs','frame-editor.mjs','frame-editor.css','fact-book.mjs','broadcast-log.mjs','insights.mjs','insights.css','knowledge.mjs','cue-desk.mjs','music.mjs','music/waterlight.mp3','music/lantern.mp3','music/sundown.mp3','skills.mjs','skill-plan.mjs','desk-tools.css','sound-desk.mjs','livemode.mjs','livemode.css','audition.mjs','air-panel.mjs','liveguide.mjs','vendor/driver.js.mjs','vendor/driver.css','assistant-actions.mjs','assistant-panel.mjs','assistant-commands.mjs','assistant-settings.mjs','assistant.css','workbench.css','workbench.mjs','shelf.mjs','scene-groups.mjs','scenes.mjs','scripts.mjs','stills.mjs','radio.css','stage.css','app.mjs','core.mjs','sound.mjs','film.mjs','packs.mjs','portrait.mjs','companion.mjs','storage.mjs','providers.mjs','director.mjs','studio.mjs','archive.mjs','stagefeed.mjs','mix.mjs','out.mjs','trial.mjs','operator.mjs','mouth.mjs','onboard.mjs','onboard.css','channels.mjs','rooms.mjs','routes.mjs','wizard.mjs','keys.mjs','alerts.mjs','interaction.mjs','crop.mjs','live.mjs','welcome.mjs','rolepack.mjs','movies.mjs']) pages.set('/'+file,file);
+const type={'mp3':'audio/mpeg','html':'text/html; charset=utf-8','css':'text/css; charset=utf-8','mjs':'text/javascript; charset=utf-8'};
 const secret=()=>randomBytes(24).toString('base64url');
 const clean=(v,n=80)=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,'').slice(0,n):'';
 const num=(v,m=1)=>Number.isFinite(v)?Math.min(m,Math.max(0,v)):0;
@@ -84,10 +85,10 @@ function choices(src){
 export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({clock}),assistant=createAssist({clock,timeoutMs:45000}),art=silvermoon,promptKeys,desktop:device=createDesktop(),voiceBank,roleFolder,roleSample,attention=()=>{}}={}){
   const movies=roleFolder?roleLibrary(roleFolder,roleSample):null;
   const bridge=createBridge();
-  let channel;
+  let channel,format='story',program='';
   let owner='', operator='', last=0, frame=null, remote='', pin='', expires=0, tries=0, commands=[], serial=0, remoteLast=0, pending=null, menu=choices();
   const bank=voiceBank?.error?null:voiceBank;
-  const desktop=createListener({device,ai,clock,bank,frame:()=>fresh()?frame:null});
+  const desktop=createListener({device,ai,clock,bank,frame:()=>fresh()?{...frame,format,program}:null});
   function clearRemote(){remote='';pin='';expires=0;tries=0;commands=[];remoteLast=0}
   function unclaim(){movies?.clear();desktop.dispose();bridge.interrupt('主控已离开');ai.reset();assistant.reset();menu=choices();owner='';operator='';frame=null;pending=null;last=0;clearRemote()}
   function fresh(){return !!owner && !!frame && clock()-last<=3500}
@@ -122,7 +123,7 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
         const file=pages.get(path);
         if(file) return send(200,readFileSync(join(HERE,'public',file)),type[file.split('.').pop()]);
         if(path==='/favicon.ico'){res.writeHead(204);return res.end()}
-        if(path==='/api/health')return send(200,{app:'night-desk-radio',local:true,version:2,build:'0.5.2'});
+        if(path==='/api/health')return send(200,{app:'night-desk-radio',local:true,version:2,build:'0.5.3'});
         if(path==='/portrait/lili.png'){const b=art?.();return b?send(200,b,'image/png'):fail(404,'未载入已确认的主持原画')}
         if(path==='/api/view')return send(200,{live:fresh(),frame:fresh()?frame:null});
         const match=/^\/sample\/([0-8])\.wav$/.exec(path);
@@ -143,7 +144,7 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
         !['stopped','manual','ended','error'].includes(frame.phase)&&!commands.some(c=>['stop','take','pause'].includes(c.action));
       if(media&&!mediaOK())return fail(403,'仅限主控本机节目内容');
       let chunks=[],size=0;
-      for await(const buf of req){if((size+=buf.length)>(roleChunk?CHUNK:native&&media?3200000:media?1600000:12000))return fail(413,'指令过大');chunks.push(buf)}
+      for await(const buf of req){if((size+=buf.length)>(roleChunk?CHUNK:native&&media?3200000:media?1600000:['startReader','facts'].includes(operation)?131072:12000))return fail(413,'指令过大');chunks.push(buf)}
       if(role){
         if(!controller())return fail(403,'请回到原主控。');
         const body=Buffer.concat(chunks);
@@ -165,7 +166,7 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
           return send(200,{ok:true})
         }
         // Pausing or acknowledging a host-only alert uses no media and cannot start playback.
-        if(!['close','stopReader','pauseReplies','resumeReplies','windows','modelStatus','modelCheck'].includes(operation)&&!mediaOK())return fail(409,'主控未就绪。请解除急停、恢复节目或重新连接。');
+        if(!['close','stopReader','pauseReplies','resumeReplies','windows','modelStatus','modelCheck','facts'].includes(operation)&&!mediaOK())return fail(409,'主控未就绪。请解除急停、恢复节目或重新连接。');
         const raw=Buffer.concat(chunks);
         const payload=media?raw:JSON.parse(raw.toString('utf8'));
         if(!payload||typeof payload!=='object'||Array.isArray(payload))return fail(400,'桌面指令格式错误。');
@@ -191,7 +192,7 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
           channel??=sessionChannel();ai.restore();assistant.restore();
           owner=secret();operator=secret()
         }
-        last=clock();return send(200,{key:owner,operator,spki:channel.publicSpki,videos:!!movies,voiceBank:bank?.info,voiceError:voiceBank?.error});
+        last=clock();return send(200,{key:owner,operator,spki:channel.publicSpki,layoutPreview:process.argv.includes('--layout-preview'),videos:!!movies,portrait:!!art?.(),samples:known.map((_,i)=>i).filter(i=>!!clips(i)),voiceBank:bank?.info,voiceError:voiceBank?.error});
       }
       if(path==='/api/pair'){
         if(!fresh() || !pin || clock()>=expires || tries>=5)return fail(403,'配对码已失效，请从电脑重新生成');
@@ -316,7 +317,7 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
            if(!owner||key!==owner)return fail(403,'主控会话已更换');
            return send(200,result)
          }
-         const result=await ai.handle(op,data);
+         const result=await ai.handle(op,data,format);
          if(!owner||key!==owner)return fail(403,'主控会话已更换');
          return send(200,result)
        }catch(e){if(e instanceof PublicError)return fail(e.status,e.message);return fail(502,'本条互动已取消，不自动重试')}
@@ -329,11 +330,13 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
         case '/api/revoke':clearRemote();return send(200,{ok:true});
         case '/api/frame':
           if(['stopped','manual','error','ended'].includes(data.frame?.phase)||data.frame?.phase==='paused'&&['story','reply'].includes(frame?.phase))bridge.interrupt('暂停、接管或节目结束，编码已断开。');
+          format=formatFor(data.format).id;program=clean(data.program,40);
           frame=staged(data.frame);menu=choices(data.menu); last=clock();if(['manual','stopped','error'].includes(frame.phase)){ai.abortSetup();assistant.cancel()}if(['manual','ended','stopped','error'].includes(frame.phase)){ai.cancel();desktop.stopMedia()}
           if(frame.phase==='paused'||frame.muted)desktop.interrupt();
           pending=data.pending?{id:clean(data.pending.id,52),text:clean(data.pending.text,105),ready:!!data.pending.ready}:null;
           commands=commands.filter(x=>x.ticket>num(data.ack,Number.MAX_SAFE_INTEGER)&&clock()-x.at<2200);
-          return send(200,{commands,paired:!!remote});
+          const wake=device.awake?.(data.keepAwake===true&&['story','reply'].includes(frame.phase));
+          return send(200,{commands,paired:!!remote,wake});
         default:return fail(404,'没有该操作')
       }
     }catch{if(!res.headersSent)fail(400,'本机数据不可用')}
@@ -345,7 +348,7 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
 }
 
 export function launch({ai}={}){
-  const requested=Number(process.env.STORY_RADIO_PORT||27634);
+  const requested=Number(process.env.STORY_RADIO_PORT||(process.argv.includes('--layout-preview')?27635:27634));
   if(!Number.isInteger(requested)||requested<1024||requested>65535)throw Error('本机端口参数不合法');
   const port=requested,url='http://127.0.0.1:'+port+'/';
   const server=makeServer({ai:ai??createAssist({vault:installedVault()}),
@@ -355,7 +358,7 @@ export function launch({ai}={}){
     roleSample:join(HERE,'..','角色包示例','栖月·窗边夜读.ndrole')});
   server.on('error',err=>{if(err.code==='EADDRINUSE')console.log('NIGHTDESK_BUSY');console.error(err.code==='EADDRINUSE'?'端口已在使用。若已经启动，请返回原窗口；不要重复打开。':'启动失败：'+err.message);process.exitCode=1});
   server.listen(port,'127.0.0.1',()=>{
-    console.log('\n  NightDesk · 夜读电台 · 本机排练 0.5.2   '+url+'\n  未连接视频号，不会推流。关闭此窗口可停止本地服务。\n  同一账户请只开一个主控浏览器。\n');
+    console.log('\n  NightDesk · 夜读电台 · 本机排练 0.5.3   '+url+'\n  未连接视频号，不会推流。关闭此窗口可停止本地服务。\n  同一账户请只开一个主控浏览器。\n');
     if(process.argv.includes('--managed')){
       // Closing the launcher's private pipe ends the loopback service and releases the session.
       const stop=()=>{if(server.listening){server.close();server.closeAllConnections()}};
