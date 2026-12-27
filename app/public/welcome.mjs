@@ -169,7 +169,7 @@ export function welcomeDesk({radio:r,sound,director,bind,studio,relay,notify,req
        sound.buffers.set(KEY,decoded)
      }
      if(preview){previewKey=key;sound.preview(key);notify('正在本机试听 · '+line);return}
-     director.queueRecorded({actor:r.actor.id,line,key,welcome:true,occasion,original:!!clip||!work.windows,windows:!clip&&work.windows});
+     director.queueRecorded({actor:r.actor.id,line,key,bankId:clip?.bankId,welcome:true,occasion,original:!!clip||!work.windows,windows:!clip&&work.windows});
    }catch(e){
      if(work===job){
        if(occasion==='host')throw e;
@@ -185,7 +185,9 @@ export function welcomeDesk({radio:r,sound,director,bind,studio,relay,notify,req
    const recorded=source.value==='recorded',count=recorded?clips.length:lines.length;
    const next=recorded?clips[index]?.line:lines[index];
    const block=director.block();
-   if(running&&elapsed>=due&&!job&&!block&&canQueue())queue();
+   // Wait outside the voice queue until the pause is close. Long unsplit tracks
+   // can otherwise consume a welcome and expire it before reaching the boundary.
+   if(running&&elapsed>=due&&!job&&!block&&canQueue()&&r.snapshot().next<=15)queue();
    const state=(r.reply||r.pending)?.occasion==='host'?'主动主持已占用当前停顿。':r.reply?.welcome?'正在欢迎 · '+r.reply.line:r.pending?.welcome?'等下个停顿 · '+r.pending.line:
      job?'正在本机准备欢迎语…':error||(!count?(recorded?'当前角色还没选欢迎录音，定时欢迎暂未生效。':'欢迎文字已清空。可填写新句子或选择录音。'):!enabled.checked?'开启后按播放时长轮换，'+(recorded?'使用当前角色的原声。':director.bankName?'优先使用本机录音。':'使用 Windows 慧慧。'):
      held()?'自动欢迎已暂停。':!quiet()?'聊天优先，自动欢迎暂缓。':!running?'计时已暂停，故事播放时继续。':block?'定时欢迎 · '+block:elapsed>=due?'正在等空闲停顿。':
@@ -276,6 +278,10 @@ export function welcomeDesk({radio:r,sound,director,bind,studio,relay,notify,req
  }
  return {update,event,importWelcome,clearDefaults,
    get dueSoon(){return running&&+interval.value*60000-elapsed<=15000},
+   get rotation(){
+     if(!enabled.checked)return [];
+     return source.value==='recorded'?clips.map(c=>c.line):lines
+   },
    ready:()=>!job&&canQueue()&&!director.block(),
    insert:(kind,ticket,line)=>queue(false,kind,ticket,line),
    cancelExtra(){if(job?.extra||r.pending?.occasion)cancel()},

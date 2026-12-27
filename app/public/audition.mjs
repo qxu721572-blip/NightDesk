@@ -30,7 +30,7 @@ export function rehearsal({radio:r,studio,sound,director,live,playable,notify,bi
  // The dialog still owns this attempt while the recorder flushes after restore.
  const current=a=>view===a&&dialog.open&&!closing;
  const invalid=()=>!ready()||r.busy||r.canSkip||r.swap||director.job||director.configuring||live.pendingHuman||
-   ['manual','stopped'].includes(r.phase)||live.state.connected||feed.live||feed.native||feed.bridgeActive||sound.mix.delivery||sound.mix.input||sound.mix.pending;
+   ['manual','stopped'].includes(r.phase)||live.state.connected||feed.live||feed.native||feed.virtualActive||feed.bridgeActive||sound.mix.delivery||sound.mix.input||sound.mix.pending;
  function cleanup(){
    video.onloadeddata=video.onerror=null;
    video.pause();video.removeAttribute('src');video.load();

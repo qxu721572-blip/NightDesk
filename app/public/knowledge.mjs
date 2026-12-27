@@ -73,11 +73,12 @@ export function knowledge({radio:r,live,studio,director,put,bind,stories,el,noti
    $('factDrop').hidden=!item;put('factDraft',item?.enabled?'停用这条':'存为停用');
    choices();cards()
  }
- function tryQuestion(){
-   const q=$('testAsk').value.trim(),item=lookupFact(rows,q,r.format,r.story.id);
-   asked=q;
-   put('factMatch',!q?'先输入一条问题。':item?'命中 · '+item.reply+'　'+voice(item.reply,item.cloud)+(item.source?'　来源 · '+item.source:''):
-    '本栏目没有匹配的启用资料。请检查节目范围或补一行问法。')
+ function tryQuestion(quick=false){
+   load();
+   const q=$(quick?'studioAsk':'testAsk').value.trim(),item=lookupFact(rows,q,r.format,r.story.id);
+   if(!quick)asked=q;
+   put(quick?'studioMatch':'factMatch',loadError||(!q?'先输入一条问题。':item?'命中 · '+item.reply+'　'+voice(item.reply,item.cloud)+(item.source?'　来源 · '+item.source:''):
+    '本栏目没有匹配的启用资料。请检查节目范围或补一行问法。'))
  }
  async function change(next,message){
    if(busy)return;
@@ -90,6 +91,7 @@ export function knowledge({radio:r,live,studio,director,put,bind,stories,el,noti
      const checked=parseBook(next);
      localStorage.setItem(key,JSON.stringify(checked));stored=true;
      rows=checked;await live.synchronizeFacts(entries());
+     if($('studioAsk').value.trim())tryQuestion(true);
      $('factSearch').value='';edit();tip(message)
    }catch(e){
      if(stored){
@@ -134,7 +136,11 @@ export function knowledge({radio:r,live,studio,director,put,bind,stories,el,noti
    $('factSource').value=product?'':story?'本机节目单':'本场互动安排';
    choices();tip(product?'请按正在介绍的款式填写真实信息和核对来源，再确认启用。':'请先听确认过的录音或核实原文，示例尚未启用。')
  });
- bind('factTry',tryQuestion);$('testAsk').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)tryQuestion()};
+ for(const quick of [false,true]){
+   bind(quick?'studioTry':'factTry',()=>tryQuestion(quick));
+   if(quick)$('studioAsk').oninput=()=>put('studioMatch','仅查本机资料，不发给模型，不播出。');
+   $(quick?'studioAsk':'testAsk').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)tryQuestion(quick)}
+ }
  bind('bookExport',()=>{
    if(rows.length)download('本房间答疑资料',{type:'nightdesk-book',version:1,items:rows});
    tip('导出包含资料原文及来源，仅供自己保管。')
@@ -151,5 +157,6 @@ export function knowledge({radio:r,live,studio,director,put,bind,stories,el,noti
      await change([...copies,...rows],'已导入 '+copies.length+' 条，核对后逐条启用。在线配音均已关闭。')
    }catch(e){tip(e instanceof SyntaxError?'无法解析答疑资料。':e.message,true)}
  };
- return {open,entries,find:applicable,changed(){if(key!==roomKey())open();else{choices();cards();pending();if(asked)tryQuestion()}},pending}
+ return {open,entries,find:applicable,lookup:text=>!busy&&!loadError&&key===roomKey()&&lookupFact(rows,text,r.format,r.story.id),
+   changed(){if(key!==roomKey())open();else{choices();cards();pending();if(asked)tryQuestion()}},pending}
 }

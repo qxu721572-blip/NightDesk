@@ -1,13 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Radio} from '../public/core.mjs';
+import {Director} from '../public/director.mjs';
 import {LocalText,LocalVoice,screen,moderation} from '../public/providers.mjs';
 import {SAMPLE,characters,scenes,parsePack,timestamps,mapClips,storyManifest} from '../public/packs.mjs';
 const setup=({count=1,blocked=false}={})=>{
  let radio,t=1000,active=null,ticketFn=null;
  const trace=[],events=[],snaps=[];
  const port={
-  play(track,done){assert.ok(!active,'two voices overlapped');active=track;ticketFn=done;trace.push([track.kind,track.clip.key,track.offset]);this.at=track.offset},
+  play(track,done,fail){assert.ok(!active,'two voices overlapped');active=track;ticketFn=done;this.fail=message=>fail(track.ticket,message);trace.push([track.kind,track.clip.key,track.offset]);this.at=track.offset},
   halt(){active=null},position(){return this.at},mouth(){return .72},mute(m){this.m=m},
   end(){const k=active.ticket;active=null;ticketFn(k)},
   stale(){const cb=ticketFn,k=active.ticket;return ()=>cb(k)}
@@ -98,10 +99,70 @@ test('audio restore reconciles a resampled file end without accepting a gap or a
 });
 
 test('when a story ends with an unmarked pause, do not move a checked reply into a different story',()=>{
- const {r,port,trace}=setup({count:2});
+ const {r,port,trace,events}=setup({count:2});
  r.queue[0].clips.at(-1).canReply=false;r.cue(0,2);r.play();assert.ok(r.approve(r.receive('小满').id));
  port.end();assert.equal(r.index,1);assert.equal(r.canSkip,false);assert.equal(r.groups.length,0);
+ assert.deepEqual(events.slice(-3).map(e=>e.type),['CANCEL_REPLY','NEXT_STORY','STORY_START']);
  port.end();assert.deepEqual(trace.map(t=>t[1]),['0:2','1:0','1:1'])
+});
+test('an interrupted reply releases its lane and the old ticket cannot cancel a new reply',()=>{
+ const {r,port,events}=setup();
+ r.play();assert.ok(r.approve(r.receive('小满').id));port.end();
+ assert.equal(r.phase,'reply');
+ const fail=port.fail;fail('interrupted');
+ assert.equal(r.phase,'error');assert.equal(r.canSkip,false);assert.equal(r.active,null);
+ assert.equal(events.at(-1).type,'AUDIO_ERROR');
+ assert.ok(r.play());assert.equal(r.part,1);assert.ok(r.approve(r.receive('小满').id));port.end();
+ fail('stale');assert.equal(r.phase,'reply');
+ port.end();assert.equal(r.part,2);assert.equal(r.phase,'story')
+});
+test('a manual clip survives a 64 second wait, automatic greetings still expire',()=>{
+ for(const welcome of [false,true]){
+  const {r,port,advance,events}=setup();
+  r.clip.duration=64;
+  const d=new Director({radio:r,sound:{length:()=>2}});
+  r.play();d.queueRecorded({key:'welcome',line:'欢迎',actor:r.actor.id,welcome});
+  advance(60000);r.expire();advance(4000);port.end();
+  assert.equal(r.phase,welcome?'story':'reply');
+  assert.equal(events.some(e=>e.type==='REPLY_EXPIRED'),welcome);
+  if(!welcome)port.end();
+  r.story.clips.slice(r.part).forEach(c=>c.canReply=false);
+  assert.throws(()=>d.queueRecorded({key:'welcome',line:'欢迎',actor:r.actor.id}),/没有可插话/)
+ }
+});
+test('jumping while playing preserves output and rejects a stale completion',()=>{
+ const {r,port,trace,events}=setup({count:2});
+ r.play();const late=port.stale();
+ assert.equal(r.cue(1,0),false);assert.equal(r.cue(9,0,0,{continuous:true}),false);
+ assert.equal(r.cue(1,0,0,{continuous:true}),true);assert.equal(late(),false);
+ assert.deepEqual(trace,[['story','0:0',0],['story','1:0',0]]);
+ assert.deepEqual(events.map(e=>e.type),['STORY_START','CUE','STORY_START']);
+ r.pause();assert.equal(r.cue(0,0,0,{continuous:true}),true);assert.equal(r.phase,'paused')
+});
+test('a missing next recording pauses with the exact queue position and title',()=>{
+ const {r,port,events}=setup({count:2});
+ r.queue[1]={id:'missing',title:'第二篇录音',source:'missing',clips:[]};
+ r.play();port.end();port.end();port.end();
+ assert.deepEqual([r.phase,r.index,r.active],['paused',1,null]);
+ assert.match(r.problem,/第 2 篇.*第二篇录音.*缺少录音/);
+ assert.equal(events.at(-1).type,'MISSING_STORY');
+ assert.ok(r.cue(0,0));assert.equal(r.problem,'')
+});
+test('panic or takeover after the last story needs only one play to restart at the beginning',()=>{
+ for(const action of ['panic','take']){
+  const {r,port,events,trace}=setup({count:2});
+  r.cue(1,2);r.play();port.end();assert.equal(r.phase,'ended');
+  r[action]();if(action==='panic')r.reset();
+  assert.ok(r.play());assert.equal(r.phase,'story');assert.deepEqual(trace.at(-1),['story','0:0',0]);
+  assert.equal(events.filter(e=>e.type==='PROGRAM_END').length,1)
+ }
+});
+test('a pending deletion completing during panic or takeover cannot unlock the radio',()=>{
+ for(const action of ['panic','take'])for(const count of [1,2]){
+  const {r}=setup({count}),story=r.story;
+  r[action]();r.removeStory(story);
+  assert.equal(r.phase,action==='panic'?'stopped':'manual');assert.equal(r.queue.length,count-1)
+ }
 });
 test('recorded replies expire visibly even when there are no comment rows',()=>{
  const {r,events,advance}=setup();

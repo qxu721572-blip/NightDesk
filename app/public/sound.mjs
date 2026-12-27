@@ -1,9 +1,10 @@
 // Only this module owns an AudioContext. A single active voice slot, a separate ambience bus,
 // and a monitor that cannot start during a spoken line. No speech synthesis, mic or outbound I/O.
 import {StoryFilms} from './film.mjs';
+import {VoiceShapes} from './voice-shapes.mjs';
 import {LocalMix} from './mix.mjs';
 export class Sound {
- constructor(levels={}){
+ constructor(levels={},lastBedLevel){
   this.ctx=new AudioContext({latencyHint:'interactive'});
   const gain=(v,target)=>{const g=this.ctx.createGain();g.gain.value=v;g.connect(target);return g};
   this.master=gain(1,this.ctx.destination);
@@ -11,9 +12,11 @@ export class Sound {
   this.wave=new Float32Array(512);this.buffers=new Map();this.events=[];this.rain=null;this.live=null;
   this.lanes={story:gain(.85,this.analyser),reply:gain(.84,this.analyser),rain:gain(.13,this.master),fx:gain(.11,this.master),monitor:gain(.7,this.master)};
   this.duck=gain(1,this.master);this.lanes.rain.disconnect();this.lanes.rain.connect(this.duck);
-  this.duringSpeech=.52;this.until=0;this.target=1;
+  this.duringSpeech=.52;this.until=0;this.target=1;this.bedOffset=0;
   this.films=new StoryFilms(this.ctx,this.lanes.story);
   this.mix=new LocalMix(this);
+  this.bedAudition=gain(this.lanes.rain.gain.value,this.lanes.monitor);
+  this.lastBedLevel=Number.isFinite(lastBedLevel)&&lastBedLevel>=.01&&lastBedLevel<=1?lastBedLevel:this.lanes.rain.gain.value;
   for(const k in levels)if(Number.isFinite(levels[k]))this.level(k,levels[k]);
  }
  async unlock(){if(this.ctx.state!=='running')await this.ctx.resume();if(this.ctx.state!=='running')throw Error('请在主控窗口点击一次播放，允许本机声音')}
@@ -21,7 +24,11 @@ export class Sound {
    if(!Number.isFinite(v))return;
    const value=Math.min(1,Math.max(0,v));
    if(k==='duck')this.duringSpeech=value;
-   else if(Object.hasOwn(this.lanes,k))this.lanes[k].gain.value=value
+   else if(Object.hasOwn(this.lanes,k))this.lanes[k].gain.value=value;
+   if(k==='rain'){
+     this.bedAudition.gain.value=value;
+     if(value>0)this.lastBedLevel=value
+   }
  }
  levels(){return {...Object.fromEntries(Object.entries(this.lanes).map(([k,n])=>[k,n.gain.value])),duck:this.duringSpeech}}
  adjustMusic(){
@@ -111,9 +118,10 @@ export class Sound {
  preview(key,speed=1,finished){
    if(this.live)throw Error('为免串音，请先暂停节目再试听');
    const b=this.buffers.get(key);if(!b)throw Error('音色未就绪');
-   this.cancelPreview();const n=this.ctx.createBufferSource();this.monitor=n;
-   n.buffer=b;n.playbackRate.value=speed;n.connect(this.lanes.monitor);
-   n.onended=()=>{if(this.monitor===n)this.monitor=null;n.disconnect();finished?.()};n.start();
+   this.cancelPreview();const n=this.ctx.createBufferSource();this.monitor=n;this.monitorKey=key;
+   n.buffer=b;n.playbackRate.value=speed;n.connect(key===this.bed?this.bedAudition:this.lanes.monitor);
+   n.onended=()=>{if(this.monitor===n)this.monitor=null;n.disconnect();finished?.()};
+   this.monitorStart=this.ctx.currentTime;n.start(this.monitorStart);
  }
  cancelPreview(){if(this.monitor){const n=this.monitor;this.monitor=null;n.onended=null;try{n.stop()}catch{}n.disconnect()}}
  setBed(key,style,disabled=false){
@@ -127,9 +135,10 @@ export class Sound {
    if(this.bed){
      const track=this.buffers.get(this.bed);
      if(!track)throw Error('背景音乐没有载入，请重新选择。');
-     this.quiet();
+     if(this.rain)this.quiet();
      const src=this.ctx.createBufferSource();src.buffer=track;src.loop=true;
-     src.connect(this.lanes.rain);src.start();this.rain=src;this.background=style;
+     src.connect(this.lanes.rain);this.bedStart=this.ctx.currentTime;
+     src.start(this.bedStart,this.bedOffset);this.rain=src;this.background=style;
      return
    }
    this.quiet();
@@ -156,8 +165,29 @@ export class Sound {
    src.onended=()=>{if(this.fx===src)this.fx=null;src.disconnect()};src.start()
  }
  cancelFx(){if(this.fx){this.fx.onended=null;try{this.fx.stop()}catch{}this.fx.disconnect();this.fx=null}}
- quiet(){this.cancelFx();if(this.rain){this.rain.stop();this.rain.disconnect();this.rain=null}}
+ bedPosition(){
+   if(!this.rain||!this.bed)return this.bedOffset;
+   return (this.ctx.currentTime-this.bedStart+this.bedOffset)%this.rain.buffer.duration
+ }
+ monitorPosition(){
+   if(!this.monitor)return 0;
+   return Math.min(this.monitor.buffer.duration,(this.ctx.currentTime-this.monitorStart)*this.monitor.playbackRate.value)
+ }
+ quiet(pause=false){
+   this.cancelFx();
+   this.bedOffset=pause?this.bedPosition():0;
+   if(this.rain){this.rain.stop();this.rain.disconnect();this.rain=null}
+ }
  silence(){this.halt();this.quiet();this.mix.closeMic()}
+ // Read the current line directly. A soft voice should articulate the same way when
+ // monitoring is muted or music is ducked. Never sample the mixed program or microphone.
+ articulation(){
+   const line=this.live,buffer=line?.src?.buffer;
+   if(!buffer||!this.lanes[line.kind].gain.value||this.ctx.state!=='running')return null;
+   const {clip}=line;
+   line.shapes??=new VoiceShapes(buffer,clip.start+line.offset,clip.start+clip.duration);
+   return line.shapes.at(clip.start+this.position())
+ }
  mouth(){
    if(!this.live)return 0;
    this.analyser.getFloatTimeDomainData(this.wave);

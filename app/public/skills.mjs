@@ -42,11 +42,15 @@ export function skillDesk({radio:r,studio,live,director,ready,relay,bind,put,not
  }
  function prepare(){
   const f=formatFor(r.format),bank=director.bankName;
-  const k=[f.id,bank,director.windowsAllowed,pref.custom,r.actor.id,r.story.id].join('/');
+  const greetings=pref.custom?[]:live.welcomeLines;
+  const k=JSON.stringify([f.id,bank,director.windowsAllowed,pref.custom,r.actor.id,r.story.id,greetings]);
   if(signature===k)return;
   signature=k;
   all=pref.custom?extra.lines:f.lines;
-  lines=selectLines(all,s=>director.hasRecording(s),director.windowsAllowed,bank);
+  const available=selectLines(all,s=>director.hasRecording(s),director.windowsAllowed,bank);
+  // Keep the host asking questions when the same recording also appears in the timed rotation.
+  const topics=available.filter(s=>!greetings.includes(s));
+  lines=topics.length?topics:available;
   const hook=bank&&f.id==='story'&&!pref.custom&&director.bank.cues?.[r.story.title];
   titleLine=hook&&director.hasRecording(hook)?hook:'';
   put('skillGuide',f.note+' '+f.guide);
@@ -54,7 +58,7 @@ export function skillDesk({radio:r,studio,live,director,ready,relay,bind,put,not
   put('cueCount',(pref.custom?extra.name:f.name)+' · 可用 '+(lines.length+Number(!!titleLine))+' 句 · '+(bank?bank+'录音':director.windowsAllowed?'Windows 慧慧':'语音已关'));
   $('skillLines').replaceChildren(...[titleLine,...all].filter(Boolean).map(line=>{
     const row=document.createElement('li');
-    row.textContent=(line===titleLine?'本篇引子 · ':lines.includes(line)?'':'无匹配录音 · ')+line;return row
+    row.textContent=(line===titleLine?'本篇引子 · ':lines.includes(line)?'':available.includes(line)?'已用于定时欢迎 · ':'无匹配录音 · ')+line;return row
   }));
   custom.disabled=$('skillDelete').disabled=!extra
  }
@@ -122,14 +126,18 @@ export function skillDesk({radio:r,studio,live,director,ready,relay,bind,put,not
   const reason=block(s);
   if(!reason&&last!==null)elapsed+=Math.max(0,now-last);
   last=reason?null:now;
-  const first=!titleDone&&titleLine&&r.snapshot().elapsed<45;
+  const timing=r.snapshot();
+  const first=!titleDone&&titleLine&&titleLine!==previous&&timing.elapsed+timing.next<=45;
   const next=first?titleLine:nextCue({lines,previous,index});
   const wait=(started?pref.interval:8)*1000-elapsed;
-  if(!reason&&next&&wait<=0){
+  const reserved=live.welcomeSoon;
+  const near=timing.next<=15;
+  if(!reason&&!reserved&&next&&wait<=0&&near){
     // A pending host line is canceled by any newer viewer comment, before audio starts.
     elapsed=0;last=null;void schedule(next)
   }
-  const label=reason||(!next?'暂无匹配声音':wait>0?'约 '+clock(wait)+' 后排入':'等下个停顿');
+  const label=reason||(!next?'暂无匹配声音':reserved?'定时欢迎优先':
+    wait>0?'约 '+clock(wait)+' 后排入':near?'等下个停顿':'距停顿 '+clock(timing.next*1000));
   const toGo=away?clock(away.end-now):'';
   const f=formatFor(pref.format);
   put('airHostState',f.name+' · '+label);
@@ -137,7 +145,7 @@ export function skillDesk({radio:r,studio,live,director,ready,relay,bind,put,not
   put('airAway',away?'我回来了 '+toGo:'AI 托管 '+pref.minutes+' 分钟');
   $('airAway').setAttribute('aria-pressed',String(!!away));
   $('hostInfo').hidden=!!s.hold;
-  if(!s.hold&&!r.canSkip&&!r.reply&&inShow(s)&&pref.enabled&&next&&!reason){
+  if(!s.hold&&!reserved&&!r.canSkip&&!r.reply&&inShow(s)&&pref.enabled&&next&&!reason){
     put('lineKind','中控准备 · '+(next===titleLine?'本篇引子':'主动主持'));
     put('lineText',next);
     put('lineDetail',r.busy?'有新留言先接话，等节目自然停顿再说。':'开始播放后自动计时。')
@@ -165,7 +173,13 @@ export function skillDesk({radio:r,studio,live,director,ready,relay,bind,put,not
       if(previous===titleLine)titleDone=true;
       else index=(lines.indexOf(previous)+1)%Math.max(1,lines.length)
     }
-    started=true;elapsed=0;last=null
+    // A short welcome interval must not starve the host. Keep the time earned,
+    // but always leave at least 15 seconds of program after a scheduled greeting.
+    if(r.reply?.welcome&&!r.reply.occasion){
+      previous=r.reply.line;
+      elapsed=Math.min(elapsed,(pref.interval-15)*1000)
+    }else elapsed=0;
+    started=true;last=null
   }
   if(e.type==='NEXT_STORY'){titleDone=false;signature=''}
   if(['PROGRAM_END','HARD_STOP','AUDIO_ERROR','HUMAN_TAKEOVER','CUE','ACTOR_SWITCH'].includes(e.type)){

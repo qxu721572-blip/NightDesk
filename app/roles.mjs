@@ -1,7 +1,7 @@
 // Only the selected controller may add media. Readers are scoped to its current session.
 import {createReadStream,readSync,openSync,closeSync,writeFileSync,appendFileSync,renameSync,unlinkSync,
         mkdirSync,readdirSync,statfsSync,existsSync,lstatSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,dirname} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {MAX_PREFIX,CHUNK,mime,videoId,checkManifest,prefix,parseHeader,sampleId} from './public/rolepack.mjs';
 import {PublicError} from './assist.mjs';
@@ -21,6 +21,25 @@ function inspect(file,id){
    }
    return {...result,size:stat.size}
  }finally{closeSync(fd)}
+}
+function inspectSet(cast,errors){
+ const {entries}=inspect(cast.file,cast.id);
+ const takes=new Map(entries.map(clip=>[clip.slot,{file:cast.file,clip}]));
+ const greetings={};
+ for(const [i,key] of cast.welcomes.entries()){
+   // The first greeting is the standard welcome slot. Other takes are independent single-slot packs.
+   if(!i){
+     if(takes.has('welcome'))greetings[key]='welcome';
+     continue
+   }
+   const slot='welcome-'+(i+1),file=join(dirname(cast.file),slot+'.ndrole');
+   try{
+     const [clip]=inspect(file,cast.id).entries;
+     if(clip.slot!=='welcome')throw Error('wrong take');
+     takes.set(slot,{file,clip});greetings[key]=slot
+   }catch{errors.push('本机布景的第 '+(i+1)+' 句欢迎动作')}
+ }
+ return {slots:entries.map(c=>c.slot),takes,greetings}
 }
 function serve(req,res,file,clip,download){
  const {size,start}=clip;
@@ -44,8 +63,8 @@ function serve(req,res,file,clip,download){
  const stream=createReadStream(file,{start:start+first,end:start+last});
  res.once('close',()=>stream.destroy());stream.on('error',()=>res.destroy());stream.pipe(res)
 }
-export function roleLibrary(folder,sample){
- let token='',pending=null;
+export function roleLibrary(folder,sample,cast){
+ let token='',pending=null,pair=null;
  const catalog=new Map();
  // Run only once a controller opens the library. A second launcher can fail
  // to bind the port while the first instance is still importing a video.
@@ -67,10 +86,12 @@ export function roleLibrary(folder,sample){
    }
  }
  function clear(){
-   token='';catalog.clear();
+   token='';catalog.clear();pair=null;
    try{cancel()}catch{console.error('角色临时文件未清理，请检查本机数据目录。')}
  }
- const item=info=>({...info.manifest,size:info.size,builtin:!!sample&&info.manifest.id===sampleId});
+ const item=info=>({...info.manifest,size:info.size,builtin:!!sample&&info.manifest.id===sampleId,
+   setSlots:info.manifest.id===cast?.id?pair?.slots:undefined,
+   greetings:info.manifest.id===cast?.id?pair?.greetings:undefined});
  function handle(op,data,req){
    if(op==='list'){
      const errors=[];
@@ -85,6 +106,9 @@ export function roleLibrary(folder,sample){
        const id=name.slice(0,-7);
        if(!videoId(id)||catalog.has(id))continue;
        try{catalog.set(id,inspect(file(id),id))}catch{errors.push(name)}
+     }
+     if(cast&&catalog.has(cast.id)&&!pair){
+       try{pair=inspectSet(cast,errors)}catch{errors.push('本机布景的角色动作包')}
      }
      return {token,items:Array.from(catalog.values(),item),errors,partials}
    }
@@ -130,6 +154,12 @@ export function roleLibrary(folder,sample){
    const parts=path.split('/');
    if(parts.length!==5||!token||parts[2]!==token)return false;
    const role=catalog.get(parts[3]);if(!role)return false;
+   // A room-specific take keeps the original role identity and voice bank. Pack downloads always return the original.
+   if(parts[4].startsWith('set-')&&cast?.id===parts[3]){
+     const take=pair?.takes.get(parts[4].slice(4));
+     if(!take)return false;
+     serve(req,res,take.file,take.clip);return true
+   }
    const download=parts[4]==='pack';
    const clip=download?{size:role.size,start:0}:role.entries.find(e=>e.slot===parts[4]);
    if(!clip)return false;

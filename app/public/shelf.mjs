@@ -12,6 +12,7 @@ const uid=()=>crypto.randomUUID().replaceAll('-','').slice(0,20);
 const ext=f=>f.name.toLowerCase().split('.').pop();
 const valueOf=(list,id)=>list.find(x=>x.id===id);
 const audioTypes=['wav','mp3','flac','m4a','ogg','aac'];
+export const isRecording=file=>audioTypes.includes(ext(file));
 
 // Decode a single still per clip on demand. Never keep a wall of video players running.
 const covers=new Map();
@@ -80,6 +81,7 @@ function wave(audio,el){
  return root
 }
 import {builtInMusic,musicDesk} from './music.mjs';
+import {playoutMeters,timePair} from './playout-meters.mjs';
 export function materialShelf(env){
  const {el,button,bind,wrap,put,sheet,go,notify,radio:r,sound,actors,sets,stories,phrases,imports,movies,choose,
    selectors,editing,locked,playable,useStory,voice,director,ready,sceneChange,removeActor,restoreActors}=env;
@@ -103,6 +105,7 @@ export function materialShelf(env){
    }
  }catch{notify('本机素材标签无法读取，请检查保存设置。')}
  const music=musicDesk(env,{selected:()=>bed,remember:id=>{bed=id;store()},changeBed});
+ const meters=playoutMeters(env);
  if(!bed&&preset)void music.select(preset,true);
  const metadata=a=>({tag:tags[a.id]?.tag||a.tag,weight:Number(tags[a.id]?.weight)||1});
  const priority=s=>metadata(s).weight;
@@ -110,11 +113,9 @@ export function materialShelf(env){
  const sceneFor=a=>valueOf(sets,a.scene)||sets[0]||blankScene;
  const canPause=()=>editing()&&!r.canSkip&&ready();
  const canJump=()=>ready()&&!locked()&&!r.swap&&(!r.canSkip||r.pending?.atEnd===true);
- async function jump(index){
+ function jump(index){
    if(!canJump()||!playable(r.queue[index])||index===r.index)return;
-   const playing=r.busy;
-   if(playing)r.pause();
-   if(r.cue(index,0)&&playing)await env.resume()
+   r.cue(index,0,0,{continuous:true})
  }
  function queueStory(s,next=false){
    if(locked()||!playable(s)||!stories.includes(s))throw Error('故事尚未准备好。');
@@ -133,7 +134,7 @@ export function materialShelf(env){
    r.queue.splice(start,order.length,...order);r.tell('MOVE');notify('已按权重从高到低排列后续故事，当前播放位置不变。')
  }
  function changeBed(story){
-   if(locked())throw Error('请先退出接管或急停。');
+   if(locked()||env.studio.audition)throw Error('接管、急停或彩排结束后可以换配乐。');
    if(story&&(!playable(story)||!musicById(story.id)))throw Error('请选择一条完整的本机音乐文件。');
    music.clearTrack();bed=story?.id||'score:ambient';sound.setBed(story?.clips[0].key,r.scene.style);
    if(r.busy&&r.story.source!=='film'&&!sound.rain)sound.ambience(r.scene.style);
@@ -312,6 +313,7 @@ export function materialShelf(env){
    const attrs=button('',()=>inspect(item),false,'assetLabel');
    attrs.title=name+' · 编辑标签'+(item.kind==='story'?'与权重':'');
    const text=el('span');text.append(el('strong',name),el('small',item.desc+(item.kind==='story'&&weight!==1?' · 权重 '+weight:'')));
+   if(story||phrase||actor?.movie||scene?.kind==='scene-video')meters.add(item,text);
    const film=story?.source==='film'&&sound.films.items.get(key);
    const art=film?videoThumb(film.url,el):actor||scene?thumb(actor||sceneOnly,scene||sceneFor(actor),slot,el):wave(sound.buffers.get(key),el);
    if(scene)art.classList.add('sceneOnly');
@@ -364,6 +366,7 @@ export function materialShelf(env){
    lastTable=signature;
    const target=$('assetRows');unwatch(target);
    put('assetCount',rows.length+' 条');
+   meters.reset();
    target.replaceChildren(...shown.map(row));
    if(!shown.length)target.append(el('p',search?'未找到匹配的素材。':'这个分类还没有素材。','noAssets'));
    put('shelfInfo',bed&&r.story.source==='film'?'原声视频 · 不叠加背景音乐':musicById(bed)?'背景音乐 · '+musicById(bed).title:shown.length+' 项 · 点名称编辑标签和权重');
@@ -380,10 +383,12 @@ export function materialShelf(env){
    if(lastQueue===signature)return;
    lastQueue=signature;
    const target=$('queueRail');
+   meters.queue(null);
    target.replaceChildren(...q.map((s,i)=>{
      const n=el('div',null,'queueItem'),head=el('span');
      const current=i===r.index;n.classList.toggle('current',current);
      head.append(el('b',s.title),el('small',(current?'当前 · ':i<r.index?'前篇 · ':i===r.index+1?'下一篇 · ':'')+stamp(seconds(s))));
+     if(current&&seconds(s)>0)meters.queue(head);
      const select=button('',()=>jump(i),!playable(s)||!canJump()||current,'jumpStory');
      select.append(el('span',String(i+1).padStart(2,'0'),'index'),head);select.title=(current?'当前篇':r.busy?'立即播放':'定位到')+' · '+s.title;
      n.append(select);
@@ -421,17 +426,30 @@ export function materialShelf(env){
    }
    const first=done[0].entry.story;
    if(single){
-     if(!locked())changeBed(first)
+     if(!locked()&&!env.studio.audition)changeBed(first)
    }else if(type!=='store'){
      if(type!=='append'&&canPause())useStory(first);
      for(const {entry} of done)if(!locked()&&r.story!==entry.story)queueStory(entry.story)
    }
    r.tell('IMPORT_STORY');
    const result=options.video&&done.length===1?'保留原声 · '+(first.clips.length===1?'片尾回应':first.clips.length+' 段，可在停顿处回应'):done.length+' 篇已入库';
-   notify(single?'背景音乐已保存在本机。':result+(r.story===first?' · 当前选用《'+first.title+'》':''))
+   notify(single?(bed===first.id?'已将「'+first.title+'」设为伴奏。':'已保存，当前状态无法切换伴奏。'):result+(r.story===first?' · 当前选用《'+first.title+'》':''))
+   return first
+ }
+ function backdropCast(after){
+   const dialog=$('appearance05'),fromPicker=dialog.open;
+   const field=el('label','出镜角色'),select=el('select');
+   select.id='backdropActor';
+   const selected=fromPicker?$('actor05').value:(r.actor.movie||r.actor.photo?r.actor.id:sceneOnly.id);
+   if(fromPicker)dialog.close();
+   select.replaceChildren(...[sceneOnly,...actors].map(a=>new Option(a===sceneOnly?'纯景 · 只留背景和声音':a.name,a.id)));
+   select.value=selected;field.append(select);after.after(field);
+   return field
  }
  async function savePictures(files,label,background){
-   if(background&&(r.busy||r.canSkip||r.swap||locked()))throw Error('请先暂停并处理待播互动，再导入纯景。');
+   if(background&&(r.busy||r.canSkip||r.swap||locked()))throw Error('请先暂停并处理待播互动，再导入背景。');
+   const cast=background&&[sceneOnly,...actors].find(a=>a.id===$('backdropActor').value);
+   if(background&&!cast)throw Error('请选择出镜角色或纯景。');
    const entries=[],list=[];
    try{
      for(const file of files){
@@ -443,13 +461,16 @@ export function materialShelf(env){
    if(background){
      sets.push(...list);selectors();
      if(!locked()){
-       choose(sceneOnly,'segment');sceneChange(list[0]);$('pickScene').value=list[0].id;
+       if(cast!==r.actor&&cast!==sceneOnly)r.mode='host';
+       choose(cast,'segment');sceneChange(list[0]);$('pickScene').value=list[0].id;
        const portrait=$('portraitOnImport'),shape=$('liveShape');
        if(portrait&&!portrait.parentElement.hidden&&portrait.checked&&!shape.disabled){
          shape.value=shape.value.replace('landscape','portrait');shape.dispatchEvent(new Event('change'))
        }
      }
-     r.tell('IMPORT_PACK');notify('已保存 '+list.length+' 个背景。纯景电台只保留声音和背景。');return
+     r.tell('IMPORT_PACK');
+     const note=cast===sceneOnly?'纯景电台只保留声音和背景。':r.story.source==='film'?'原声故事视频优先显示原片，切到音频节目可看合成画面。':'已让「'+cast.name+'」出镜，可在「布局与调色」调整位置。';
+     notify('已保存 '+list.length+' 个背景。'+(locked()?'解除接管或急停后可选用。':note));return
    }
    actors.push(...list);selectors();if(!locked())choose(list[0],'segment');
    r.tell('IMPORT_PACK');notify('已添加 '+list.length+' 张图片 · 静态画面不做口型合成。')
@@ -460,13 +481,17 @@ export function materialShelf(env){
        const player=el('video');
        player.muted=true;player.playsInline=true;player.src=sound.films.items.get(story.clips[0].key).url;
        const play=button('播放',()=>player.paused?player.play():player.pause());
-       const bar=el('input');bar.type='range';bar.step='0.1';bar.value='0';bar.setAttribute('aria-label','视频位置');
-       player.onloadedmetadata=()=>bar.max=player.duration;
-       player.ontimeupdate=()=>bar.value=player.currentTime;
+       const bar=el('input'),time=el('span',null,'movieTime');bar.type='range';bar.step='0.1';bar.value='0';bar.setAttribute('aria-label','视频位置');
+       player.onloadedmetadata=player.ontimeupdate=()=>{
+         if(!Number.isFinite(player.duration))return;
+         bar.max=player.duration;bar.value=player.currentTime;
+         time.textContent=timePair(player.currentTime,player.duration);bar.setAttribute('aria-valuetext',time.textContent)
+       };
        player.onplay=()=>play.textContent='暂停';
        player.onpause=()=>play.textContent='播放';
        bar.oninput=()=>player.currentTime=Number(bar.value);
-       $('watchAsset').append(player);$('watchAsset').after(bar,play)
+       const controls=el('div',null,'movieSeek');controls.append(play,bar,time);
+       $('watchAsset').append(player);$('watchAsset').after(controls)
      },submit(){}
    })
  }
@@ -487,11 +512,13 @@ export function materialShelf(env){
      open(){
        const peek=$('filmPeek'),url=URL.createObjectURL(first),rights=$('assetRights'),auto=$('filmAuto'),marks=$('filmMarks');
        put('selectedFile',first.name+(many?' 等 '+files.length+' 条':''));
+       const cast=backdropCast($('filmSettings'));
        const size=formatSize(files.reduce((n,f)=>n+f.size,0));
        put('filmInfo',size+' · 仅存本机');
        const update=()=>{
          const role=$('asMotion').checked,manual=!!marks.value.trim(),large=!many&&!scanFilm(first,peek.duration||0);
          rights.required=!role;rights.parentElement.hidden=role;$('filmSettings').hidden=role||$('asBackdrop').checked;$('motionHint').hidden=!role;
+         cast.hidden=!$('asBackdrop').checked;
          $('filmManual').hidden=many;
          auto.disabled=manual||large;
          if(large)auto.checked=false;
@@ -529,9 +556,12 @@ export function materialShelf(env){
  function showImported(){
    $('assetSearch').value='';selectTab('all');$('assetRows').scrollTop=0;go('home')
  }
- function selectFiles(files,append=false,onlyBackdrop=false){
+ function selectFiles(files,append=false,purpose='',next){
    if(!files.length||importing)return;
    if(!ready())throw Error('主控正在准备，请稍后导入。');
+   const onlyBackdrop=purpose==='backdrop',onlyMusic=purpose==='music',program=purpose==='program';
+   if(program&&!canPause())throw Error('请先暂停节目并处理待播互动，再更换录音。');
+   if((program||onlyMusic)&&(files.length!==1||!isRecording(files[0])))throw Error('请选择一条录音，支持 MP3、WAV、FLAC、M4A、OGG、AAC。');
    if(onlyBackdrop&&!files.every(f=>filmFile(f)||['jpg','jpeg','png'].includes(ext(f))))throw Error('请选择 JPG、PNG 或可在本机播放的视频背景。');
    if(files.length===1&&ext(files[0])==='ndwelcome')return env.live.importWelcome(files[0]);
    if(!onlyBackdrop&&files.every(filmFile))return importVideo(files,append);
@@ -543,43 +573,59 @@ export function materialShelf(env){
      setInput('pack',files);go('casts');$('importPack').scrollIntoView({block:'center'});return
    }
    const pictures=onlyBackdrop||files.every(f=>['jpg','jpeg','png'].includes(ext(f)));
-   if(!pictures&&!files.every(f=>audioTypes.includes(ext(f))))throw Error('每次拖入同类文件。视频、录音、图片或配置包请分开选择。');
+   if(!pictures&&!files.every(isRecording))throw Error('每次拖入同类文件。视频、录音、图片或配置包请分开选择。');
    const size=files.reduce((n,f)=>n+f.size,0),many=files.length>1;
-   const types=pictures?[['backdrop','电台背景 · 只显示风景、保留声音'],['photo','静态角色 · 按原比例显示']]:many?[['separate','每条一篇 · 选用或排队'],['append','每条一篇 · 排在后面'],['join','合为一篇 · 每条一段'],['store','合为一篇 · 只存入库']]:
+   const types=pictures?[['backdrop','画面背景 · 可叠加出镜角色'],['photo','静态角色 · 按原比例显示']]:many?[['separate','每条一篇 · 选用或排队'],['append','每条一篇 · 排在后面'],['join','合为一篇 · 每条一段'],['store','合为一篇 · 只存入库']]:
      [['use','原声故事 · 选用或排队'],['append','原声故事 · 排在后面'],['music','背景音乐 · 循环播放'],['phrase','预录短句 · 用于互动'],['store','原声故事 · 只存入库']];
-   sheet({title:onlyBackdrop?'导入电台背景':pictures?'导入图片':'导入录音',html:
+   sheet({title:program?next?'确认节目素材':'确认节目声音':onlyMusic?'导入伴奏 / BGM':onlyBackdrop?'导入电台背景':pictures?'导入图片':'导入录音',html:
      '<p id="selectedFile"></p><label>用途<select id="assetUse"></select></label>'+
      '<label>名称<input id="assetTitle" maxlength="'+(pictures?12:40)+'" placeholder="留空使用文件名"></label>'+
-     '<p class="note" id="assetHint"></p><label class="check" hidden><input type="checkbox" id="portraitOnImport">改用竖屏 9:16（不选则保留横屏）</label><label class="check"><input type="checkbox" required id="assetRights">我有权使用这些素材及其中的声音</label>',
+     '<p class="note" id="assetHint"></p><label class="check" hidden><input type="checkbox" id="portraitOnImport">改用竖屏 9:16（不选则保留横屏）</label><label class="check"><input type="checkbox" required id="assetRights">'+
+     (program?'<span id="programRights"></span>':'我有权使用这些素材及其中的声音')+'</label>',
      open(){
        const file=files[0];
        put('selectedFile',file.name+(many?' 等 '+files.length+' 个文件':'')+' · '+formatSize(size));
        const select=$('assetUse'),title=$('assetTitle');
-       select.parentElement.hidden=onlyBackdrop;
+       const cast=pictures?backdropCast(title.parentElement):null;
+       select.parentElement.hidden=program||onlyBackdrop||onlyMusic;
        select.replaceChildren(...types.map(([v,t])=>new Option(t,v)));
+       if(onlyMusic)select.value='music';
        if(pictures&&!onlyBackdrop&&!many&&r.actor!==sceneOnly)select.value='photo';
        if(append&&!pictures)select.value='append';
        title.value=many?'':file.name.replace(/\.[^.]+$/,'').slice(0,title.maxLength);
        select.onchange=()=>{
          const val=select.value;
+         if(cast)cast.hidden=val!=='backdrop';
          $('portraitOnImport').parentElement.hidden=val!=='backdrop'||$('liveShape').disabled||$('liveShape').value.startsWith('portrait');
          title.parentElement.hidden=many&&(pictures||val==='separate'||val==='append')||val==='phrase';
-         put('assetHint',pictures?(val==='backdrop'?'使用第一项作为主景，居中铺满。动态背景静音循环，故事视频只播放声音。可在画面组里编排轮播。':'保存为静态角色，按原比例显示。'):val==='phrase'?'用当前角色的原声，最长 10 秒。请在下方填写实际说出的内容。':val==='music'?'将代替默认环境音，跟随故事播放和暂停。':many?'按文件名顺序导入，单条最长 20 分钟。':'自动分析自然停顿。单条最多 20 分钟、96 MB。')
+         put('assetHint',pictures?(val==='backdrop'?'背景居中铺满，视频静音循环。角色在上层，位置可调。多项可编排轮播。':'保存为静态角色，按原比例显示。'):val==='phrase'?'用当前角色的原声，最长 10 秒。请在下方填写实际说出的内容。':val==='music'?'保存在本机，选用后跟随节目循环。原声视频不叠加。最长 20 分钟、96 MB。':many?'按文件名顺序导入，单条最长 20 分钟。':'自动分析自然停顿。单条最多 20 分钟、96 MB。')
        };
        const caption=el('label','短句原文'),line=el('input');line.id='phraseLine';line.maxLength=52;
        caption.append(line);title.parentElement.after(caption);
        select.addEventListener('change',()=>{caption.hidden=select.value!=='phrase';line.required=!caption.hidden});
-       select.dispatchEvent(new Event('change'))
+       select.dispatchEvent(new Event('change'));
+       if(program){
+         title.parentElement.hidden=true;
+         put('programRights',next?.rights||'我有权将这段录音用于节目播出');
+         put('assetHint',next?.hint||'用这段录音驱动口型。仅导入本机，视频画面保持不变。')
+       }
      },
-     apply:'确认导入',async submit(){
+     apply:program?next?.label||'导入并选用':onlyMusic?'导入并选用':'确认导入',async submit(){
        if(importing||!$('assetRights').checked)return;
-       const type=$('assetUse').value,label=$('assetTitle').value.trim();
+       if(program&&!canPause())throw Error('节目状态已变化，请先暂停并处理待播互动。');
+       const type=program?'use':$('assetUse').value,label=$('assetTitle').value.trim();
        importing=true;
        try{
          if(pictures)await savePictures(files,label,type==='backdrop');
          else if(type==='phrase')await env.studio.savePhrase($('phraseLine').value,files[0]);
-         else await saveMedia(files,type,label);
-         showImported()
+         else{
+           const story=await saveMedia(files,type,label);
+           if(program&&next)$('deskDialog').addEventListener('close',wrap(()=>{
+             if(r.story!==story||!canPause())return notify('录音已入库，节目状态已变化，请选用录音后继续。');
+             next.open()
+           }),{once:true})
+         }
+         if(!onlyMusic)showImported()
        }finally{importing=false}
      }
    })
@@ -604,7 +650,12 @@ export function materialShelf(env){
  desk.ondragleave=e=>{if(!desk.contains(e.relatedTarget))desk.classList.remove('dragHere')};
  desk.ondrop=wrap(e=>{e.preventDefault();desk.classList.remove('dragHere');return selectFiles(Array.from(e.dataTransfer.files))});
  $('backdropFiles').onchange=wrap(e=>{
-   const files=Array.from(e.target.files);e.target.value='';return selectFiles(files,false,true)
+   const files=Array.from(e.target.files);e.target.value='';return selectFiles(files,false,'backdrop')
+ });
+ $('bedFile').accept=audioTypes.map(x=>'.'+x).join(',');
+ bind('bedAdd',()=>$('bedFile').click());
+ $('bedFile').onchange=wrap(e=>{
+   const files=Array.from(e.target.files);e.target.value='';return selectFiles(files,false,'music')
  });
  bind('pureRadio',()=>{if((r.swap?.actor||r.actor)===sceneOnly)return $('backdropFiles').click();choose(sceneOnly,'segment');notify(r.swap?'下段切换到纯景电台。':'只显示背景，欢迎和互动也不出镜。')});
  bind('queueNext',()=>jump(r.nextIndex));
@@ -614,7 +665,8 @@ export function materialShelf(env){
  bind('changeVoice',()=>$('goServices').click());
  bind('stopListen',()=>{sound.cancelPreview();$('stopListen').hidden=true});
  return {
-   queueStory,hello:()=>profiles[r.actor.id]?.hello,changeBed,
+   meters(v){music.status();meters.tick(v,bed)},
+   queueStory,selectFiles,hello:()=>profiles[r.actor.id]?.hello,changeBed,
    storeScript:(files,title,lines)=>saveMedia(files,'store',title,{captions:lines.join('\n'),autoPauses:false}),
    update(){
      if(bed&&!builtInMusic(bed)&&!musicById(bed)){bed='score:ambient';sound.setBed(null,r.scene.style);store()}

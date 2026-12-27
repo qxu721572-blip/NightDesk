@@ -567,3 +567,61 @@ body:has(#phase[data-playing=true]) #play:before{border:0;border-inline:3px soli
  .panelTitle h2{font-size:13px}
  .ruleGrid{grid-template-columns:28px minmax(0,1fr) 65px 28px 33px;gap:3px}
 }
+/* The time rail is outside the picture, including on the small live desk. */
+@media(min-width:726px){
+ body.console[data-mode=pro] :is(#mediaDesk,.desk>.preview,#characterDesk){height:calc(var(--top) + 140px)}
+}
+#cueDeck{flex:none;display:grid;gap:5px;min-width:0;container:cue-deck / inline-size;font-size:13px;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums}
+#playClocks{display:grid;gap:3px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+#playClocks:not(:has(.mediaClock:not([hidden]))){display:none}
+.mediaClock,.movieSeek{display:grid;grid-template-columns:auto minmax(20px,1fr) auto;gap:9px;align-items:center;min-width:0;font-size:12px;font-variant-numeric:tabular-nums}
+.mediaClock span:first-child{color:#a6c6dd}
+.mediaClock span:last-child,.movieTime{color:#c7dae9;white-space:nowrap;font-family:"Segoe UI",sans-serif;font-size:12px;letter-spacing:.18px}
+.mediaClock progress,progress.assetProgress{display:block;appearance:none;border:0;border-radius:4px;width:100%;height:4px;min-width:0;margin:0;overflow:hidden;background:#2b3b51;--fill:#63c7ff;accent-color:var(--fill)}
+progress.assetProgress{height:3px;margin-top:3px}
+.assetLabel>span:last-child,.jumpStory>span:last-child{min-width:0;grid-template-columns:minmax(0,1fr)}
+.assetLabel small:has(+progress:not([hidden])){color:#85d3fc;font-variant-numeric:tabular-nums}
+.mediaClock[data-track=program] progress{height:6px}
+.mediaClock:is([data-track=role],[data-track=backdrop]) progress{--fill:#b4a1ff}
+.mediaClock:is([data-track=listen],[data-track=insert]) progress{--fill:#f6be72}
+.mediaClock[data-track=music] progress{--fill:#52dcb2}
+:is(.mediaClock progress,progress.assetProgress)::-webkit-progress-bar{background:#2b3b51}
+:is(.mediaClock progress,progress.assetProgress)::-webkit-progress-value{background:var(--fill);border-radius:4px}
+:is(.mediaClock progress,progress.assetProgress)::-moz-progress-bar{background:var(--fill)}
+.bedPick,.bedMix,#bedLine{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:7px;align-items:center;min-width:0}
+#cueDeck :is(select,button){height:30px;min-height:30px;margin:0;padding:2px 9px;border-radius:6px;line-height:1.25;font-size:13px;white-space:nowrap}
+#cueDeck select{width:100%;min-width:0;text-overflow:ellipsis;color:#def5ff}
+#cueDeck label{margin:0;display:block;line-height:1.35;white-space:nowrap;font-size:13px;color:#c2d5e7}
+#cueDeck .bedPick label{color:#e4f1ff;font-weight:600}
+.bedPick label span{color:#74caff;font-size:11px}
+#cueDeck #bedAdd{color:#73d4ff;border-color:#31526d}
+#cueDeck #bedVolume{appearance:auto;accent-color:#62dcb7;min-width:0;min-height:22px;height:22px;margin:0;padding:0;width:100%;cursor:pointer}
+#cueDeck #bedMute{display:flex;align-items:center;gap:4px;border:0;background:transparent;color:#c2d5e7;padding:1px 3px;min-height:26px;height:26px;font-size:12px}
+#cueDeck #bedMute:hover{background:#5378a52b}
+#cueDeck #bedMute[aria-pressed=true]{color:#ffc077}
+#bedMute[aria-pressed=false] .bedOff,#bedMute[aria-pressed=true] .bedOn{display:none}
+#bedVolumeValue{min-width:3em;color:#73e7be;text-align:right}
+#cueDeck #bedSettings{color:#b7d7ec;border:0;background:transparent;padding:2px 0 2px 5px;height:24px;min-height:24px;font-size:12px}
+#cueDeck #bedSettings::after{content:' ›';color:#6ccaff}
+#cueDeck #bedSettings:hover{text-decoration:underline}
+#bedLine{grid-template-columns:auto minmax(0,1fr);gap:9px;font-size:12px;color:#a9bed1}
+#bedState[data-playing=true]{color:#69e5bf}
+#bedPosition .mediaClock{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#bedPosition .mediaClock span:first-child{display:none}
+@container cue-deck (max-width:330px){
+ #cueDeck :is(select,button){font-size:12px;padding-inline:6px}
+ .bedPick label span{display:none}
+ .bedPick,.bedMix,.mediaClock,#bedLine{gap:5px}
+}
+@container cue-deck (max-width:300px){
+ #bedMuteLabel{display:none}
+}
+@container cue-deck (max-width:235px){
+ .bedPick label span{display:none}
+ #cueDeck .bedPick button,#cueDeck .bedPick select{padding-inline:3px}
+ .mediaClock span:last-child{font-size:11px}
+ #cueDeck #bedSettings{padding:0;font-size:11px}
+}
+@media(max-width:960px),(max-height:550px){
+ body.console:is([data-mode=simple],[data-mode=live]) .desk>.preview:has(#cueDeck){min-height:555px;align-items:stretch}
+}

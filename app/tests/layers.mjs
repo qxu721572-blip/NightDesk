@@ -59,7 +59,7 @@ try{
  await p.check('#rights');await p.click('#importNow');await wait(p,'stories','色块验证');
  await p.locator('#stories .item').last().locator('button').first().click();await wait(p,'title','色块验证');
  await tab('output');await p.click('#webBackup summary');const popup=p.waitForEvent('popup');await p.click('#openWebProgram');const out=await popup;await out.locator('#avgo').click();
- await p.click('#play');await phase('故事播放');
+ await p.click('#drawerClose');await p.click('#play');await phase('故事播放');
  const read=ms=>out.evaluate(async span=>{
    const v=document.getElementById('av'),c=document.createElement('canvas');c.width=720;c.height=1280;
    const ctx=c.getContext('2d',{willReadFrequently:true}),t=performance.now(),count={red:0,green:0,grey:0,drift:0};
@@ -72,11 +72,11 @@ try{
    return count
  },ms);
  const idle=await read(1400);assert(idle.grey>5&&idle.red+idle.green===0);
- await tab('home');await p.selectOption('#mode','host');const live=await read(4100);console.log({idle,live});
+ await p.selectOption('#mode','host');const live=await read(4100);console.log({idle,live});
  assert(live.green>3&&live.red>3&&live.grey>3&&live.drift===0);
  await p.click('#play');await phase('已暂停');await tab('casts');await p.click('#unloadLips');await wait(p,'lipStatus','未启用');
  await r.waitForFunction(()=>!document.querySelector('.liliMouth'));
- await p.click('#play');await phase('故事播放');const after=await read(1580);assert(after.grey>5&&after.red+after.green===0);
+ await p.click('#drawerClose');await p.click('#play');await phase('故事播放');const after=await read(1580);assert(after.grey>5&&after.red+after.green===0);
  await p.click('#stop');await p.reload();await phase('急停锁定');assert.equal(await p.locator('#preview .liliMouth').count(),0);
  assert.deepEqual(errors,[]);assert.equal(calls.filter(x=>x==='voice'||x==='draft').length,0);
  pass('备用网页画布像素：陪听灰底，主讲灰/绿/红，框外不变，撤下和刷新不复现，不调用模型')

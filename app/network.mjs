@@ -1,6 +1,8 @@
 // One resolution per explicitly approved request. No registration, discovery, redirects,
 // proxy inheritance, IP literals, alternative ports, unverified certificates or stream playback.
 import {request} from 'node:https';
+import {createReadStream} from 'node:fs';
+import {pipeline} from 'node:stream/promises';
 import {BlockList,isIP} from 'node:net';
 import {lookup} from 'node:dns/promises';
 import {networkInterfaces} from 'node:os';
@@ -19,7 +21,7 @@ export class AddressError extends Error{constructor(){super('网络地址未通�
 // A local tunnel can assign a single synthetic IPv4 to an official hostname.
 // The preset comes from the server, never from a supplied base URL. Keep SNI and
 // hostname verification on the original host. Mixed and on-device answers still fail.
-const OFFICIAL={breeze:BREEZE_HOST,deepseek:'api.deepseek.com',openai:'api.openai.com',gemini:'generativelanguage.googleapis.com',eleven:'api.elevenlabs.io'};
+const OFFICIAL={breeze:BREEZE_HOST,deepseek:'api.deepseek.com',openai:'api.openai.com',gemini:'generativelanguage.googleapis.com',eleven:'api.elevenlabs.io',mediakit:'mediakit.cn-beijing.volces.com'};
 function supportsTunnel(provider,host){
  if(Object.hasOwn(OFFICIAL,provider||''))return host===OFFICIAL[provider];
  if(provider==='azure')return Object.keys(AZURE_REGIONS).some(r=>host===r+'.tts.speech.microsoft.com');
@@ -85,7 +87,7 @@ export async function dispatch(url,options,{transport,resolver,checkHost,cap,pro
  const parsed=new URL(url),host=parsed.hostname;
  if(parsed.protocol!=='https:'||parsed.port||parsed.username||parsed.password||parsed.hash||isIP(host)||!host.includes('.'))throw new AddressError();
  const route={host,provider:checkHost?'custom':provider};
- const {signal,body,headers}=options;
+ const {signal,body,headers,upload,download}=options;
  signal.throwIfAborted();
  // An in-process testing adapter has no production fallback. Even a missing fake resolver
  // cannot cause a genuine DNS lookup for a simulated custom endpoint.
@@ -101,10 +103,16 @@ export async function dispatch(url,options,{transport,resolver,checkHost,cap,pro
  signal.throwIfAborted();
  return new Promise((resolve,reject)=>{
    const req=request(parsed,{...pinOptions(host,row),method:options.method,headers:{...headers,
-    ...(body===undefined?{}:{'Content-Length':Buffer.byteLength(body)}),'Accept-Encoding':'identity',Connection:'close'},signal},res=>resolve(readProviderResponse(res,cap,signal)));
+    ...(upload?{'Content-Length':upload.size}:body===undefined?{}:{'Content-Length':Buffer.byteLength(body)}),'Accept-Encoding':'identity',Connection:'close'},signal},res=>{
+     if(download&&res.statusCode===200){
+       resolve(new Response(res,{headers:res.headers}));return
+     }
+     resolve(readProviderResponse(res,cap,signal))
+   });
    req.on('error',reject);
    // The hostname still controls TLS SNI, the certificate check and HTTP Host.
    // The socket always dials the single checked address returned by pinOptions.
-   req.end(body)
+   if(upload)pipeline(createReadStream(upload.file),req,{signal}).catch(reject);
+   else req.end(body)
  })
 }

@@ -8,9 +8,10 @@ import {skillDesk} from './skills.mjs';
 import {liveCenter} from './insights.mjs';
 import {soundDesk} from './sound-desk.mjs';
 import {onAir} from './air-panel.mjs';
+import {controlRoom} from './control-room.mjs';
 
 const $=id=>document.getElementById(id),body=document.body;
-const MODE='nightdesk-view-05',FROM='nightdesk-prep-05';
+ const MODE='nightdesk-view-05',FROM='nightdesk-prep-05',STUDIO='nightdesk-studio-view-01';
 const title={rooms:'房间管理',audio:'混音与试音',output:'输出与录制',casts:'角色与场景',review:'评论队列',library:'故事和录音',channels:'直播工具',save:'备份与恢复',show:'节目单',health:'体检与日志',guide:'一页上手',chat:'接入与识别'};
 export function layoutDesk(env){
  const {radio:r,sound,studio,live,director,action,bind,el,button,notify,put,go,choose,sceneChange,actors,sets,stories,playable,useStory,legacy,ready}=env;
@@ -21,6 +22,12 @@ export function layoutDesk(env){
  let previous=localStorage.getItem(FROM)==='pro'?'pro':'simple',returnTo=null,listKey='',listening=false,lastTick=0;
  const peek=$('appearance05'),check=$('checkRoom');
  const platform=$('platformTarget');
+ let consoleMode=body.hasAttribute('data-console-edition');
+ const deck=consoleMode?controlRoom(env,audio,center,air,showCheck,enabled=>{
+   consoleMode=enabled;
+   if(!enabled)studioView(localStorage.getItem(STUDIO)!=='classic');
+   switchMode('live')
+ }):null;
  function remember(){
    try{localStorage.setItem(MODE,app.mode);localStorage.setItem(FROM,previous)}
    catch{notify('无法保存模式选择，下次需要重选。')}
@@ -28,12 +35,23 @@ export function layoutDesk(env){
  function switchMode(next){
    guide.close();env.helper.close();go('home');
    if(next!=='live')previous=next;
-   app.mode=next;remember();window.scrollTo(0,0);
+   app.mode=next;
+   const control=consoleMode&&next==='live';
+   if(control)studioView(false);
+   deck?.switchTo(control);
+   if(!control)remember();
+   window.scrollTo(0,0);
    put('modeCaption',next==='live'?'直播模式':'简易模式');
    $('assistant05').hidden=next==='live';
-   update();$('modeBar').scrollIntoView({block:'start'})
+   update();if(!control)$('modeBar').scrollIntoView({block:'start'})
+ }
+ function drawerPanel(key){
+   if(key==='chat')return $('liveDesk');
+   if(key==='services')return $('wizard').hidden?$('serviceCard'):$('wizard');
+   return document.querySelector('.work > [data-page="'+key+'"]')
  }
  function drawer(key){
+   if(app.drawer==='services'&&key!=='services')env.hideServices();
    if(key!=='chat')guide.close();
    if(key==='home'){
      if(app.drawer){
@@ -44,8 +62,8 @@ export function layoutDesk(env){
    }
    env.helper.close();
    if(!app.drawer)returnTo=document.activeElement;
-   app.drawer=key;$('drawerHead').hidden=false;put('drawerTitle',title[key]||'更多设置');
-   const panel=key==='chat'?$('liveDesk'):document.querySelector('.work > [data-page="'+key+'"]');
+   app.drawer=key;$('drawerHead').hidden=false;put('drawerTitle',key==='services'?'模型与声音':title[key]||'更多设置');
+   const panel=drawerPanel(key);
    panel.scrollTop=0;$('drawerClose').focus({preventScroll:true})
  }
  function chat(force=false){
@@ -158,13 +176,15 @@ export function layoutDesk(env){
    else $('windowStart').click()
  }
  function soundAction(){
+   if(r.phase==='stopped'||r.phase==='manual'&&!playable(r.story))return notify('请先解除急停或结束接管。');
    if(r.muted)return action('mute');
+   if(!playable(r.story)&&body.hasAttribute('data-control'))return $($('ndDemo').hidden?'selectAssets':'ndDemo').click();
    if(!playable(r.story)&&r.story===SAMPLE)return $('sample05').click();
    if(!playable(r.story))return $('pickFile05').click();
    go('audio')
  }
  function checks(){
-   const s=live.state,has=playable(r.story),marked=['mark','both'].includes(r.overlay),levels=sound.levels();
+   const s=live.state,has=playable(r.story),marked=studio.feed.marked,levels=sound.levels();
    const confirmed=has&&test.last?.id===r.story.id&&test.last.sound;
    const detached=sound.mix.monitorMuted&&!audio.connected;
    const audible=has&&!detached&&!r.muted&&levels.story>0&&sound.ctx.state==='running'&&(confirmed||r.busy);
@@ -175,13 +195,18 @@ export function layoutDesk(env){
    const method=mode==='review'?'只看留言':!s.auto?'接话已关':smart?'在线回复':director.bankName?director.bankName+'录音':!director.windowsAllowed?'仅原声规则':$('useModel').checked?'本机小模型':'本机规则';
    const modelReady=!director.windowsAllowed||!$('useModel').checked||mode!=='local'||s.model||live.modelVerified;
    const history=s.reading&&s.rows.length>0;
+   const picture=studio.feed.pictureStatus();
+   const sending=audio.devices;
+   const inControl=body.hasAttribute('data-control'),sample=inControl&&!$('ndDemo').hidden;
    return [
      ['声音',audible,r.muted?'节目静音':detached?'未接送声':sound.mix.delivery?'独立送声':sound.mix.monitorMuted?'已关监听':!has?'准备故事':!levels.story?'音量为零':confirmed?'试播有声':audible?'播放中':'待试听',
-       r.muted?'节目已静音。':detached?'本机监听已关闭，未连接独立送声。请恢复监听或重新连接设备。':sound.mix.monitorMuted?'本机监听已关闭。直播工具必须接收独立音轨，请核对电平。':!has?'请准备本机示例或导入录音。':confirmed?'刚才试播时检测到了节目声音，请听回放确认音量。':'故事音量 '+Math.round(levels.story*100)+'%，回复 '+Math.round(levels.reply*100)+'%。建议先听回放。',r.muted?'恢复声音':detached?'设置送声':!has?'准备故事':!levels.story||r.busy?'调音量':'试播 30 秒',detached&&!r.muted?()=>{check.close();audio.open()}:!r.muted&&has&&levels.story&&!r.busy?test.start:soundAction],
-     ['节目窗',s.window,s.window?'已打开':studio.feed.native?'打开中':'未打开',s.window?'独立窗口 '+s.size+'。在直播工具中采集「NightDesk 节目画面」。竖屏节目请把直播画布也设为 9:16，等比铺满。':'打开无边框节目窗口，再去直播工具里核对画面。',s.window?'查看输出':'打开节目窗',windowAction],
+       r.muted?'节目已静音。':detached?'本机监听已关闭，未连接独立送声。请恢复监听或重新连接设备。':sound.mix.monitorMuted?'本机监听已关闭。直播工具必须接收独立音轨，请核对电平。':!has?sample?'用随附录音试播，或从控制台导入自己的节目。':'请准备本机示例或导入录音。':confirmed?'刚才试播时检测到了节目声音，请听回放确认音量。':'故事音量 '+Math.round(levels.story*100)+'%，回复 '+Math.round(levels.reply*100)+'%。建议先听回放。',r.muted?'恢复声音':detached?'设置送声':!has?sample?'使用随附录音':inControl?'导入节目':'准备故事':!levels.story||r.busy?'调音量':'试播 30 秒',detached&&!r.muted?()=>{check.close();audio.open()}:!r.muted&&has&&levels.story&&!r.busy?test.start:soundAction],
+     sending.camera?['虚拟摄像头',true,'发送中','正在发送节目画面，在接收工具选择 NightDesk Camera 并检查预览。','输出设置',()=>audio.open()]:
+     [inControl?'画面输出':'节目窗',s.window,s.window?'已打开':studio.feed.native?'打开中':'未打开',s.window?'独立窗口 '+s.size+'。在直播工具中采集「NightDesk 节目画面」。竖屏节目请把直播画布也设为 9:16，等比铺满。':inControl?'先选择虚拟设备或独立节目窗，再在接收工具核对画面。':'打开无边框节目窗口，再去直播工具里核对画面。',inControl?'虚拟设备':s.window?'查看输出':'打开节目窗',inControl?()=>audio.open():windowAction],
      ['弹幕识别',history&&match&&!s.hold,s.hold?'等你处理':!match?'核对房间':history?'已读到':s.reading?'等留言':'未接入',
        !match?'平台和来源房间不一致，请核对直播账号。':s.hold?'有求助提醒，自动回应暂时停止。':history?'已读到本机选区的留言。进场提示不代表总人数。':s.reading?'接入后发一条新留言，看主控是否收到。':'分享直播工具的聊天窗口，确认聊天选区。','查看弹幕',chat],
      ['AI 标识',marked,markedLabel,marked?'画面已显示标识，仍请核对平台的 AI 内容声明。':'保留纯画面。使用合成声音或虚拟形象时，请核对平台标识。','打开标识',()=>$('toggleMark').click()],
+     ['画面处理',!picture.issue,picture.aspect,picture.summary+(picture.issue?'。'+picture.issue:''),'调整画面',()=>studio.feed.editLayout()],
      ['素材保存',saved.includes('已获长期保存'),saved,saved+'。清除浏览器数据前请先备份。','备份素材',()=>go('save')],
      ['回应方式',!!modelReady&&(!smart||s.reading&&s.remaining>0&&!live.repliesPaused),method,
        smart?(s.reading?'本次剩余 '+s.remaining+' 轮在线互动。':'在线服务可能计费，接入前请确认上限。'):!modelReady?'本机模型待检查。可关闭它，继续使用免费规则。':method+'。定时欢迎和进场欢迎可独立设置。',smart?'核对上限':'互动规则',smart?chat:live.openRules]
@@ -189,7 +214,8 @@ export function layoutDesk(env){
  }
  function preflight(){
    const rows=checks(),left=rows.filter(x=>!x[1]).length;
-   put('howReady',left?'还有 '+left+' 项待核对，可以先进入直播模式。':'本机已就绪，请在直播工具里核对采集结果。');
+   const inControl=body.hasAttribute('data-control');
+   put('howReady',left?'还有 '+left+' 项待核对，'+(inControl?'可先在本机试播。':'可以先进入直播模式。'):'本机已就绪，请在直播工具里核对采集结果。');
    const list=$('checkItems');
    for(const [i,[label,ok,,copy,fix,fn]] of rows.entries()){
      let row=list.children[i];
@@ -198,20 +224,25 @@ export function layoutDesk(env){
      }
      const [badge,,note,op]=row.children;
      row.dataset.ready=ok?'yes':'no';
-     badge.textContent=ok?'已就绪':'待处理';note.textContent=copy;
+     row.children[1].textContent=label;badge.textContent=ok?'已就绪':'待处理';note.textContent=copy;
      op.hidden=ok;op.textContent=fix;op.onclick=env.wrap(async()=>{check.close();await fn()})
    }
  }
  function showCheck(){
+   const inControl=body.hasAttribute('data-control');
+   put('enterAir',inControl?'返回控制台':'进入直播模式');
+   put('closeCheck',inControl?'关闭':'回到备播');
+   check.querySelector('.button05 span').textContent=inControl?'平台开播请在接收软件中操作。':'进入后，仍需在直播工具里点开播';
    guide.close();preflight();check.showModal()
  }
  function update(){
-   if(!ready())return;
+   // Losing control stops the show and blocks commands. Keep the stopped view current.
+   if(!ready()&&r.phase!=='stopped')return;
    cue.update();audio.update();guide.update();if(check.open)preflight();
    if(app.mode!=='live')skills.update();
    if(app.mode==='pro')return;
    const v=r.snapshot(),simple=app.mode==='simple',s=live.state;
-   put('lookName',r.actor===sceneOnly?v.scene.name+' · 纯景':r.actor.name+' · '+v.scene.name);
+   put('lookName',r.actor===sceneOnly?v.scene.name+' · 纯景':v.scene.pairedHost===r.actor.id?r.actor.name:r.actor.name+' · '+v.scene.name);
    put('lookVoice',simple?studio.phrases.some(p=>director.acceptsPhrase(p))?'有原声短句':r.actor===sceneOnly?'只留声音':'故事原声':s.size||$('liveShape').selectedOptions[0]?.textContent||'');
    const info=checks();
    for(const [i,name] of ['Sound','Window','Chat','Mark'].entries()){
@@ -225,7 +256,7 @@ export function layoutDesk(env){
      const next=actors.includes(lastActor)?lastActor:paired();
      put('airCast',r.swap?'等待切换':r.actor!==sceneOnly?'切回纯景':next&&director.bank?.actors.includes(next.id)?director.bank.name+'出镜':next?'角色出镜':'选角色');
      $('airCast').disabled=!!r.swap||r.canSkip||['manual','stopped'].includes(r.phase);
-     air.update(v);skills.update();return
+     air.update(v);skills.update();deck?.update(v);return
    }
    list();
    const has=playable(r.story),locked=['stopped','manual'].includes(r.phase);
@@ -236,7 +267,7 @@ export function layoutDesk(env){
    $('switchLook').disabled=locked;
    $('teachMe').hidden=r.busy||locked;$('test05').hidden=r.busy||locked;
    $('test05').disabled=r.busy||locked||r.canSkip||!has&&r.story!==SAMPLE||studio.trial.active;
-   $('prepPlay').hidden=!r.busy&&!locked;put('prepPlay',r.phase==='stopped'?'解除急停':r.phase==='manual'?'关麦并继续':'暂停');
+   $('prepPlay').hidden=!r.busy&&!locked;put('prepPlay',r.phase==='stopped'?'解除急停':r.phase==='manual'?has?'关麦并继续':'结束接管':'暂停');
    $('prepWindow').disabled=locked;$('connect05').disabled=locked;
    put('connect05',s.connected?'查看实时弹幕':'帮我选弹幕窗口');
    put('easyFootnote',r.muted?'声音已静音，点声音可恢复。':studio.feed.native||studio.feed.live||s.connected?'已有节目输出或共享，停止后可单独试录。':'本机彩排不调用在线模型，也不会开播。');
@@ -244,12 +275,15 @@ export function layoutDesk(env){
      n.setAttribute('aria-pressed',String(n.dataset.platform===platform.value));n.disabled=platform.disabled||s.connected
    }
  }
- function tick(){
-   if(performance.now()-lastTick<240)return;
+ function tick(v){
+   if(performance.now()-lastTick<240){
+     if(app.mode==='live')air.clock(v);
+     return
+   }
    lastTick=performance.now();update();center.tick()
  }
  function event(e){
-   center.event(e);test.event(e);skills.event(e);cue.event(e);
+   audio.event(e);center.event(e);test.event(e);skills.event(e);cue.event(e);deck?.event(e);
    if(e.type==='HARD_STOP'){
      guide.close();
      for(const d of document.querySelectorAll('dialog[open]'))if(d.id!=='deskDialog'||!$('sheetCancel').disabled)d.close();
@@ -257,6 +291,45 @@ export function layoutDesk(env){
    }
  }
  bind('drawerClose',()=>go('home'));bind('drawerStop',()=>action('stop'));
+ function studioView(active){
+   body.toggleAttribute('data-studio',active);
+   $('studioToggle').setAttribute('aria-pressed',String(active));
+   put('studioToggle',active?'经典布局':'浅色工作台')
+ }
+ studioView(localStorage.getItem(STUDIO)==='light');
+ function chooseStudio(next){
+   studioView(next);
+   try{localStorage.setItem(STUDIO,next?'light':'classic')}
+   catch{notify('已切换布局，本机未能保存这次选择。')}
+ }
+ bind('studioToggle',()=>{chooseStudio(!body.hasAttribute('data-studio'));update()});
+ bind('easyStudio',()=>{consoleMode=false;chooseStudio(true);switchMode('live')});
+ bind('studioAsset',()=>$('selectAssets').click());
+ bind('studioMix',()=>go('audio'));
+ bind('studioQueue',()=>go('show'));
+ const models=$('studioModels'),purpose=$('modelPurpose');
+ function modelInfo(){
+   const [heading,note,action]={
+     answer:[$('textHeadline').textContent,$('textBrief').textContent,'设置文字回复'],
+     voice:[$('voiceHeadline').textContent,$('voiceBrief').textContent,'设置互动配音'],
+     assistant:['独立 AI 助手','助手使用单独的服务设置。修改这里不会替换弹幕中控或配音。','配置独立 API'],
+     cue:['主播与草稿','可分别选声音、调语速和试听。节目单里的原声文件不会重新合成。','打开口播台'],
+     actor:[r.actor.name,'选择出镜形象、视频动作或纯景。随声口型使用本机布景里已准备的素材。','选择画面与角色']
+   }[purpose.value];
+   put('modelCurrent',heading);put('modelNote',note);put('modelOpen',action)
+ }
+ bind('studioServices',()=>{modelInfo();models.showModal()});
+ purpose.onchange=modelInfo;
+ bind('closeModels',()=>models.close());
+ bind('modelOpen',()=>{
+   models.close();
+   if(purpose.value==='assistant')return env.helper.configure();
+   if(purpose.value==='cue')return $('airCue').click();
+   if(purpose.value==='actor')return look();
+   drawer('services');
+   const setup=$(purpose.value==='answer'?'setupTextAPI':'setupVoiceAPI');
+   if(!setup.disabled&&$('wizard').hidden)setup.click()
+ });
  bind('assistant05',()=>$('openAssistant').click());
  bind('teachMe',guide.home);
  bind('test05',()=>{guide.close();return test.start()});
@@ -274,7 +347,7 @@ export function layoutDesk(env){
  }
  bind('airCast',quickCast);bind('switchLook',look);bind('airLook',look);bind('applyLook',applyLook);bind('closeLook',()=>peek.close());
  bind('groups05',()=>{applyLook();$('cycleSetup').click()});
- bind('addBackdrop05',()=>{peek.close();$('backdropFiles').click()});
+ bind('addBackdrop05',()=>$('backdropFiles').click());
  for(const n of $('platform05').children)n.onclick=()=>selectPlatform(n.dataset.platform);
  bind('pickFile05',()=>$('selectAssets').click());
  const drop=$('dropStory');
@@ -287,7 +360,7 @@ export function layoutDesk(env){
      e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)action('stop');return
    }
    if(e.key!=='Tab'||!app.drawer||document.querySelector('dialog[open]'))return;
-   const root=app.drawer==='chat'?$('liveDesk'):document.querySelector('.work > [data-page="'+app.drawer+'"]');
+   const root=drawerPanel(app.drawer);
    const controls=[$('drawerClose'),...($('drawerStop').getClientRects().length?[$('drawerStop')]:[]),...[...root.querySelectorAll('button,input,select,a[href],textarea,summary')].filter(x=>!x.disabled&&x.tabIndex>=0&&x.getClientRects().length)];
    const index=controls.indexOf(document.activeElement);
    if(index<0||e.shiftKey&&index===0||!e.shiftKey&&index===controls.length-1){e.preventDefault();controls[e.shiftKey?controls.length-1:0].focus()}
@@ -295,9 +368,9 @@ export function layoutDesk(env){
  window.addEventListener('keydown',keys,true);
  const initial=['simple','live','pro'].includes(stored)?stored:legacy?'pro':'simple';
  const destination=location.hash.slice(1);
- switchMode(initial);
+ switchMode(consoleMode?'live':initial);
  if(Object.hasOwn(title,destination)&&destination!=='chat')go(destination);
  else if(!stored&&legacy)notify('原有设置已保留，顶栏可以切换简易模式。');
  else if(!legacy&&!stored&&!localStorage.getItem('nightdesk-taught-05'))requestAnimationFrame(()=>{if(app.mode==='simple'&&!r.busy&&!app.drawer&&!document.querySelector('dialog[open]'))guide.home()});
- return {tick,update,drawer,event,switchMode,dispose(){window.removeEventListener('keydown',keys,true);guide.close();test.dispose();cue.dispose();skills.dispose();center.dispose();audio.dispose()}}
+ return {tick,update,drawer,event,switchMode,dispose(){window.removeEventListener('keydown',keys,true);deck?.dispose();guide.close();test.dispose();cue.dispose();skills.dispose();center.dispose();audio.dispose()}}
 }

@@ -1,4 +1,5 @@
 import {basicLayers,bounds,clamp,compose,frameData,imageArt,layer,matchMode,wordsMode} from './framing.mjs';
+import {effectTabs,effectPanel,effectTools,matteWarning} from './editor-effects.mjs';
 import {packFrame,unpackFrame,localLayout} from './frame-pack.mjs';
 
 // Keep the inactive slots as packed files. Decoding all six sets of stickers on startup
@@ -50,12 +51,12 @@ export async function frameShortcuts({prefix='',current,marked,apply,notify}){
 }
 
 const template=`<form class="fe-shell" method="dialog">
- <header class="fe-head"><div><strong>画面布局</strong><small data-ui="aspect"></small></div><span class="fe-info">仅在预览中调整</span><button data-ui="cancel" type="button">取消</button><button data-ui="apply" class="fe-ok" type="button">应用并保存</button></header>
+ <header class="fe-head"><div><strong>画面编辑</strong><small data-ui="aspect"></small></div><span class="fe-info">仅在预览中调整</span><button data-ui="compareFrame" type="button" aria-haspopup="dialog">同帧对比</button><button data-ui="cancel" type="button">取消</button><button data-ui="apply" class="fe-ok" type="button">应用并保存</button></header>
  <div class="fe-grid">
   <section class="fe-stage">
    <div class="fe-tools"><button type="button" data-ui="undo">撤销</button><button type="button" data-ui="guides" aria-pressed="true">参考线</button><button type="button" data-ui="resetAll">复原全部</button><button type="button" data-ui="fileMenu" aria-expanded="false" title="保存快切、导入或导出布局包">布局包</button>
     <div class="fe-transfer" data-ui="transfer" hidden>
-     <div>保存快切后可在主控直接切换，保留已开启的 AI 标识。仅保存当前画幅的摆位、贴图和自定义文字。</div>
+     <div>保存快切后可在主控直接切换，保留已开启的 AI 标识。保存当前画幅的摆位、调色、抠像、贴图和文字。</div>
      <div data-ui="slots" class="fe-slots"></div>
      <button type="button" data-ui="pack">导出布局</button><button type="button" data-ui="load">载入布局</button>
      <input hidden type="file" data-ui="layoutFile">
@@ -69,6 +70,8 @@ const template=`<form class="fe-shell" method="dialog">
    <div data-ui="list" class="fe-list" aria-label="图层，从前到后"></div>
    <div class="fe-detail">
     <div class="fe-row"><strong data-ui="title"></strong><button type="button" data-ui="visible"></button><button type="button" data-ui="lock"></button><button type="button" data-ui="remove">移除</button></div>
+    ${effectTabs}
+    <div data-ui="position">
     <div data-ui="copy"><input data-ui="text" maxlength="60" type="text" aria-label="显示文字" placeholder="输入要显示的文字"></div>
     <div data-ui="shade"><label>文字颜色 <input type="color" data-ui="color" aria-label="文字颜色"></label></div>
     <label>大小<input data-ui="zoom" type="range" min="15" max="300"><output data-ui="scale"></output></label>
@@ -77,13 +80,15 @@ const template=`<form class="fe-shell" method="dialog">
     <label data-ui="turn">旋转<input data-ui="angle" type="range" min="-180" max="180" value="0"><output data-ui="degrees"></output></label>
     <label>不透明<input data-ui="alpha" type="range" min="5" max="100"><output data-ui="opacity"></output></label>
     <div class="fe-stack"><button type="button" data-ui="mirror" aria-pressed="false">镜像</button><button type="button" data-ui="up">上一层</button><button type="button" data-ui="down">下一层</button><button type="button" data-ui="center">居中</button><button type="button" data-ui="reset">复位</button></div>
+    </div>
+    ${effectPanel}
    </div>
   </section>
  </div>
 </form>`;
 const cloneFrame=items=>items.map(l=>({...l}));
 const pct=n=>Math.round(n*100)+'%';
-export function editFrame({layout,items,source,mode,apply,shortcuts,exportFile=localLayout}){
+export function editFrame({layout,items,source,mode,apply,compare,shortcuts,defaults,exportFile=localLayout}){
  const modal=document.createElement('dialog');
  modal.className='frameEdit';modal.setAttribute('aria-label','画面布局');modal.innerHTML=template;
  document.body.append(modal);
@@ -96,21 +101,38 @@ export function editFrame({layout,items,source,mode,apply,shortcuts,exportFile=l
  let layers=matchMode(cloneFrame(items||basicLayers()),mode),index=1,drag,timer,pending=false,error='',fresh=false;
  const selected=()=>layers[index],geometry=l=>bounds(l,source(),w,h);
  const saveStep=()=>{history.push({layers:cloneFrame(layers),index,fresh});if(history.length>24)history.shift();ui.undo.disabled=false;fresh=false};
- const message=t=>{ui.status.textContent=t};
+ const message=t=>{if(ui.status.textContent!==t)ui.status.textContent=t};
+ const effects=effectTools({ui,selected,source,saveStep,change,draw});
  function finish(){
    clearInterval(timer);modal.remove()
  }
  modal.addEventListener('close',finish,{once:true});
  modal.oncancel=e=>{if(pending)e.preventDefault()};
  ui.cancel.onclick=()=>{if(!pending)modal.close()};
+ ui.compareFrame.onclick=()=>{
+   const pair=document.createElement('dialog');
+   pair.className='fe-pair';pair.setAttribute('aria-label','同帧构图对比');
+   pair.innerHTML=`<header><strong>同帧对比</strong><span>仅主控定格 · 节目继续</span><button type="button">返回编辑</button></header>
+    <div><figure><figcaption>当前节目</figcaption><canvas></canvas></figure>
+    <figure><figcaption>待应用</figcaption><canvas></canvas></figure></div>`;
+   const pens=Array.from(pair.querySelectorAll('canvas'),n=>{n.width=w;n.height=h;return n.getContext('2d',{alpha:false})});
+   try{compare(...pens,layers)}catch(e){message(error=e.message);return}
+   pair.querySelector('button').onclick=()=>pair.close();
+   pair.onclose=()=>pair.remove();
+   modal.append(pair);pair.showModal()
+ };
  form.onsubmit=e=>e.preventDefault();
  function draw(){
    const sources=source(),l=selected(),r=bounds(l,sources,w,h);
-   compose(c,layers,sources,true);
+   compose(c,effects.preview(layers,sources),sources,true);
+   const warning=matteWarning(layers,sources);
+   ui.apply.disabled=!!warning||effects.picking;
    ui.box.hidden=l.hidden;
    ui.box.style.transform='rotate('+(l.angle||0)+'deg)';
    if(!l.hidden)Object.assign(ui.box.style,{left:pctPrecise((r.cx-r.w/2)/w),top:pctPrecise((r.cy-r.h/2)/h),width:pctPrecise(r.w/w),height:pctPrecise(r.h/h)});
-   canvas.style.cursor=l.locked?'not-allowed':drag?'grabbing':'grab';
+   canvas.style.cursor=effects.picking?'crosshair':l.locked?'not-allowed':drag?'grabbing':'grab';
+   if(effects.picking){message('在预览里点一下要移除的底色。');return}
+   if(warning){message(warning);return}
    const absent=l.kind==='host'&&!sources.host?'当前为纯景，出镜后沿用此位置。':
     l.kind==='glow'&&!sources.glow?'有礼物特效时在此区域播放。':
     l.kind==='sub'&&!sources.sub?'仅预览字幕位置。有真实字幕时才会上屏。':'';
@@ -145,7 +167,7 @@ export function editFrame({layout,items,source,mode,apply,shortcuts,exportFile=l
    ui.undo.disabled=!history.length;
    ui.up.disabled=l.locked||!index||index===layers.length-1;
    ui.down.disabled=l.locked||index<2;
-   numbers();draw()
+   effects.sync();numbers();draw()
  }
  function change(f){saveStep();f(selected());choose(index)}
  ui.lock.onclick=()=>change(l=>l.locked=!l.locked);
@@ -157,13 +179,16 @@ export function editFrame({layout,items,source,mode,apply,shortcuts,exportFile=l
  ui.up.onclick=()=>reorder(1);ui.down.onclick=()=>reorder(-1);
  ui.undo.onclick=()=>{const entry=history.pop();layers=entry.layers;fresh=entry.fresh;choose(entry.index)};
  ui.reset.onclick=()=>change(l=>{
-   const base=basicLayers().find(t=>t.kind===l.kind)||layer(l.kind,l.name);
-   Object.assign(l,{x:base.x,y:base.y,scale:1,alpha:1});delete l.color;delete l.angle;delete l.flip
+   const base=(defaults?defaults():basicLayers()).find(t=>t.kind===l.kind)||layer(l.kind,l.name);
+   Object.assign(l,{x:base.x,y:base.y,scale:base.scale,alpha:1});delete l.color;delete l.angle;delete l.flip
  });
- ui.resetAll.onclick=()=>{saveStep();layers=matchMode(basicLayers(),mode);fresh=true;choose(1)};
+ ui.resetAll.onclick=()=>{saveStep();layers=matchMode(defaults?defaults():basicLayers(),mode);fresh=!defaults;choose(1)};
  ui.guides.onclick=()=>{ui.cross.hidden=!ui.cross.hidden;ui.guides.setAttribute('aria-pressed',String(!ui.cross.hidden))};
  ui.newText.onclick=()=>{saveStep();layers.push({...layer('text','文字',.5,.23),text:'节目标题'});choose(layers.length-1);ui.text.select()};
- const showTransfer=on=>{ui.transfer.hidden=!on;ui.fileMenu.setAttribute('aria-expanded',String(on))};
+ const showTransfer=on=>{
+   ui.transfer.hidden=!on;ui.fileMenu.setAttribute('aria-expanded',String(on));
+   if(on)for(const card of ui.slots.querySelectorAll('canvas'))card.preview()
+ };
  ui.fileMenu.onclick=()=>showTransfer(ui.transfer.hidden);
  form.addEventListener('pointerdown',e=>{if(e.target!==ui.fileMenu&&!ui.transfer.contains(e.target))showTransfer(false)});
  function setSlots(){
@@ -171,6 +196,19 @@ export function editFrame({layout,items,source,mode,apply,shortcuts,exportFile=l
    ui.slots.replaceChildren(...presets.map((name,i)=>{
      const file=shortcuts.read(layout,i);
      const line=document.createElement('div');
+     if(file){
+       const card=document.createElement('canvas');
+       card.width=wide?112:63;card.height=wide?63:112;line.append(card);
+       card.preview=async()=>{
+         try{
+           const items=await unpackFrame(file,layout);
+           if(!card.isConnected||ui.transfer.hidden)return;
+           const sources=source();
+           compose(card.getContext('2d'),items,sources);
+           card.title=name+' · '+ui.aspect.textContent+(!sources.host?' · 当前无人物':'')
+         }catch(e){card.replaceWith(document.createTextNode('不可用'));message(error=e.message)}
+       }
+     }
      const label=document.createElement('strong');label.textContent=name;line.append(label);
      function option(text,fn){
        const button=document.createElement('button');button.type='button';button.textContent=text;
@@ -255,6 +293,10 @@ export function editFrame({layout,items,source,mode,apply,shortcuts,exportFile=l
  canvas.onpointerdown=e=>{
    if(!e.isPrimary||pending)return;
    const p=point(e),corner=geometry(selected());
+   if(effects.picking){
+     if(insideBox(p,corner,selected()))effects.take(c.getImageData(Math.floor(p.x),Math.floor(p.y),1,1).data);
+     return
+   }
    const edge=!selected().hidden&&!selected().locked&&insideBox(p,corner,selected(),true);
    if(!edge){
      const s=source();
@@ -282,7 +324,7 @@ export function editFrame({layout,items,source,mode,apply,shortcuts,exportFile=l
  canvas.onlostpointercapture=()=>{drag=null};
  canvas.onkeydown=e=>{
    const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
-   if(!d||selected().locked)return;
+   if(!d||selected().locked||effects.picking)return;
    e.preventDefault();const r=geometry(selected()),n=e.shiftKey?10:1;
    if(!e.repeat)saveStep();move(selected(),r.cx+n*d[0],r.cy+n*d[1]);numbers();draw()
  };

@@ -5,6 +5,9 @@ import {characters,blankScene} from './packs.mjs';
 // A still is local artwork. Only its opaque ID and the usual cast fields travel with a frame.
 const originals=new Map();
 export const scenery=s=>s?.kind==='scene-photo'||s?.kind==='scene-video';
+// A paired set has a landscape still and a portrait movie under the same id.
+export const playsBackdrop=(scene,layout)=>scene?.kind==='scene-video'&&!(scene.pairedHost&&layout==='landscape');
+export const activeBackdrop=id=>current&&current.id===id?current.video:null;
 let current=null;
 function stopMotion(){
  if(!current)return;
@@ -16,7 +19,7 @@ function stopMotion(){
 export function paintMotion(root,view){
  if(root.id!=='preview')return;
  const scene=view.scene,problem=document.getElementById('previewProblem');
- const active=!view.film&&scene.kind==='scene-video'&&!['stopped','manual','error'].includes(view.phase);
+ const active=!view.film&&playsBackdrop(scene,root.dataset.layout)&&!['stopped','manual','error'].includes(view.phase);
  if(current&&(!active||current.id!==scene.id||current.video.parentNode!==root)){
    stopMotion();if(problem?.dataset.motion){problem.textContent='';delete problem.dataset.motion}
  }
@@ -26,7 +29,7 @@ export function paintMotion(root,view){
    const video=current.video;
    video.loop=loop;
    if(paused&&!video.paused)video.pause();
-   else if(!paused&&current.paused)video.play().catch(video.onerror);
+   else if(!paused&&(current.paused||loop&&video.ended))video.play().catch(video.onerror);
    current.paused=paused;return
  }
  const entry=originals.get(scene.id);
@@ -48,13 +51,15 @@ export function forgetStill(id){
  originals.delete(id)
 }
 export const wideArt=id=>originals.get(id)?.wide===true;
-export function backdropImage(id){
+export function backdropImage(id,layout){
+ const wide=originals.get(id)?.wideImage;
+ if(wide&&layout==='landscape')return wide;
  if(current?.id===id&&current.video.readyState>=2)return current.video;
  return originals.get(id)?.img
 }
 export function stillFile(id){return originals.get(id)?.file}
 export function stillURL(id){const entry=originals.get(id);return entry?.url||entry?.img.src}
-export async function openStill(entry){
+export async function openStill(entry,landscape){
  const {file,id,name}=entry;
  const background=scenery(entry);
  if(!(background?isBackdrop(id):isStill(id))||typeof name!=='string'||!name.trim()||name.length>12||/[<>\u0000-\u001f]/.test(name)||!(file instanceof Blob))throw Error('图片资料不完整，请重新导入。');
@@ -64,7 +69,12 @@ export async function openStill(entry){
    const {preview,width,height,duration}=entry.meta;
    if(!preview?.startsWith('data:image/jpeg;base64,')||!(width>0&&height>0&&Number.isFinite(duration)&&duration>0))throw Error('视频背景信息不完整，请重新导入。');
    const img=new Image();img.src=preview;await img.decode();
-   forgetStill(id);originals.set(id,{file,img,wide:width>height});
+   let wideImage;
+   if(landscape){
+     wideImage=new Image();const src=URL.createObjectURL(landscape);
+     try{wideImage.src=src;await wideImage.decode()}finally{URL.revokeObjectURL(src)}
+   }
+   forgetStill(id);originals.set(id,{file,img,wideImage,wide:width>height});
    return {...blankScene,id,name,kind:entry.kind,style:'picture',duration}
  }
  const type=await imageFormat(file);

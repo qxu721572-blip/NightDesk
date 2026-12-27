@@ -23,7 +23,9 @@ internal sealed class Station : IDisposable {
     public bool Exited { get { return !running || child.HasExited; } }
 
     public void Start(int port) {
-#if TOPLEVEL
+#if CONTROL
+        string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"NightDesk-控制台","app");
+#elif TOPLEVEL
         string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"NightDesk-0.5.3","app");
 #else
         string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"app");
@@ -37,6 +39,13 @@ internal sealed class Station : IDisposable {
         };
 #if PREVIEW
         start.Arguments+=" --layout-preview";
+#endif
+#if CONTROL
+        start.Arguments+=" --control-desk";
+#endif
+#if DIRECTOR
+        var scratch=Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"夜读电台本机数据","临时文件")).FullName;
+        start.EnvironmentVariables["TEMP"]=start.EnvironmentVariables["TMP"]=scratch;
 #endif
         start.EnvironmentVariables.Remove("NODE_OPTIONS");
         start.EnvironmentVariables.Remove("NODE_PATH");
@@ -69,7 +78,16 @@ internal sealed class Station : IDisposable {
 }
 
 internal sealed class RadioWindow : Form {
-#if PREVIEW
+#if CONTROL
+    const int Port=27637;
+    const string Edition="直播控制台";
+#elif DEVICES
+    const int Port=27637;
+    const string Edition="0.5.3 虚拟设备预览";
+#elif DIRECTOR
+    const int Port=27636;
+    const string Edition="0.5.3 导播预览";
+#elif PREVIEW
     const int Port=27635;
     const string Edition="0.5.3 功能预览";
 #else
@@ -115,8 +133,22 @@ internal sealed class RadioWindow : Form {
     }
     void Error(string text){timer.Stop();open.Enabled=false;headline.Text="未能启动电台";hint.Text=text;stop.Text="关闭";}
     void Launch(){
+#if DIRECTOR
+        try{
+            string edge=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),"Microsoft","Edge","Application","msedge.exe");
+            string data=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"夜读电台本机数据");
+            var start=new ProcessStartInfo(edge,"--no-first-run --user-data-dir=\""+Path.Combine(data,"导播浏览器")+"\" "+Desk){UseShellExecute=false};
+#if DEVICES
+            start.Arguments="--disable-background-timer-throttling --disable-renderer-backgrounding "+start.Arguments;
+#endif
+            start.EnvironmentVariables["TEMP"]=start.EnvironmentVariables["TMP"]=Path.Combine(data,"临时文件");
+            Process.Start(start);
+        }
+        catch(Exception){hint.Text="未能启动预览专用的 Edge 浏览器。请检查本机 Edge 和资料目录。\r\n"+Desk;}
+#else
         try{Process.Start(new ProcessStartInfo(Desk){UseShellExecute=true});}
         catch(Exception){hint.Text="请打开浏览器，输入下方本机地址。\r\n"+Desk;}
+#endif
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct FLASHWINFO {
@@ -141,7 +173,11 @@ internal sealed class RadioWindow : Form {
         if(station.TakeAlert())FlashTaskbar();
         if(!station.Ready||opened)return;
         opened=true;headline.Text="夜读电台 "+Edition+" 已就绪";open.Enabled=true;
+#if CONTROL
+        hint.Text="请保留本窗口。播放和虚拟设备发送均在本机进行。\r\n平台直播请在接收软件中手动开始。退出前请保存录像。\r\n"+Desk;
+#else
         hint.Text="使用期间可最小化这个窗口。退出前请先保存录像。\r\n先点「本机彩排 30 秒」。直播工具只采集「NightDesk 节目画面」。\r\n"+Desk;
+#endif
         Launch();
     }
     protected override void OnFormClosing(FormClosingEventArgs e){

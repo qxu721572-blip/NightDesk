@@ -1,0 +1,84 @@
+/* Operator-only cues. The program renderer never reads this panel. */
+@media(min-width:961px) and (max-height:850px){
+ body.console[data-mode=simple] #easyIntro{display:flex;align-items:center;gap:16px;padding-top:10px}
+ body.console[data-mode=simple] #easyIntro h1{font-size:21px;margin:0}
+ body.console[data-mode=simple] #easyIntro p{font-size:14px;margin:0}
+ body.console[data-mode=simple] .desk>.preview{gap:8px;padding-block:12px}
+ body.console[data-mode=simple] .desk>.preview .bottom05 button{min-height:36px;padding-block:6px}
+}
+#soundDelivery{width:min(676px,96vw);font-variant-numeric:tabular-nums;max-height:92dvh;overflow:auto}
+#virtualStrip{border:1px solid #7895bd50;background:#729dce0c;border-radius:12px;padding:14px;display:grid;gap:10px}
+#virtualStrip small{color:var(--t05);font-size:13px;font-weight:400}
+#virtualStrip .virtualChoices{gap:12px}
+#virtualStrip label{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:8px;flex:1;cursor:pointer;min-width:155px}
+#virtualStrip label small{grid-column:2;white-space:nowrap}
+#virtualStrip input{accent-color:#42dec4;width:17px;height:17px;margin:0}
+#virtualStrip p{margin:0;font-size:14px}
+#virtualBadge{font-size:13px;color:var(--t05)}
+#virtualStrip[data-active=true]{border-color:#42dec47a}
+#virtualStrip[data-active=true] #virtualBadge,body.console #airDelivery[data-sending=true]{color:#52e3c8}
+#airDelivery[data-sending=true]::before{content:'● ';font-size:.85em}
+#soundDelivery .sendLevels{display:flex;align-items:center;gap:12px}
+#sendPeak{flex:1;min-width:36px;height:17px;accent-color:#42dec4}
+#sendDb{min-width:82px;text-align:right;font:14px Consolas,monospace}
+.sendGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:8px}
+.sendGrid div{padding:10px 12px;background:#7a96bf11;border:1px solid #7895bd38;border-radius:8px}
+.sendGrid dt{font-size:13px;color:var(--t05)}
+.sendGrid dd{margin:3px 0 0;line-height:1.4;overflow-wrap:anywhere}
+#sendAdvice{color:#ffd594;margin:2px 0}
+#encoderLeft:not([hidden]){display:block;font-size:11px;line-height:1.2;font-variant-numeric:tabular-nums}
+body.console #modeFooter #airDelivery[data-warn=true]{color:#ffdfaa;background:#533619}
+body.console[data-mode=live] #modeFooter .button05{gap:clamp(5px,.7vw,12px)}
+@media(max-width:1430px){body.console[data-mode=live] #modeFooter .button05 button:not(.link05){padding-inline:clamp(6px,1vw,14px);min-width:0}}
+@media(max-width:470px){.sendGrid div{padding:7px}.sendGrid dd{font-size:13px}}
+#shotStrip{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:5px;align-items:center;min-width:0;border-bottom:1px solid var(--line);padding-bottom:5px}
+#cueDeck #showShots{display:flex;align-items:center;gap:5px;font-weight:600}
+#cueDeck #shotNow{display:grid;grid-template-columns:minmax(0,1fr);padding:0 3px;border:0;background:transparent;color:inherit;text-align:left;line-height:1.2}
+#cueDeck #shotNow span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
+#cueDeck #shotNext{color:#a2b7d1}
+#cueDeck #shotNow:hover span{text-decoration:underline}
+body.console #cueDeck #showShots[data-on=true],body.console #cueDeck #shotLock[aria-pressed=true],body.console #shotPanel button[aria-pressed=true]{background:#123e39;border-color:#277868;color:#7ff5d9}
+body.console[data-studio] #cueDeck #showShots[data-on=true],body.console[data-studio] #cueDeck #shotLock[aria-pressed=true]{background:#e4f9f4;border-color:#72cbb7;color:#016958}
+body.console[data-studio] #cueDeck #shotNow span{color:#263f67}
+body.console[data-studio] #cueDeck #shotNow{background:none;border:0;text-align:left;padding:0 3px}
+#shotPanel{font-variant-numeric:tabular-nums;--dim:#9cb3cb;--border:#374759}
+#shotPanel .shotHero{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 17px;background:linear-gradient(105deg,#152f42,#142134);border:1px solid #2b4b65;border-radius:10px}
+#shotPanel .shotHero>div{display:grid;gap:5px}
+#shotPanel .shotHero strong{font-size:21px;letter-spacing:.01em;overflow-wrap:anywhere}
+#shotFormat{color:#7cdcc7;font-weight:600;font-size:13px}
+#shotPanel :is(#shotReason,#shotPlan,#shotMotion,#pushHint,#shotTip,#shotMap p){color:var(--dim);font-size:14px;line-height:1.55}
+#shotPanel .shotModes,#shotVisual{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+#shotPanel .shotModes button{font-weight:600;min-height:40px}
+#shotPanel .shotHint{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#shotPanel button{padding:6px 11px;min-height:32px;font-size:14px}
+#shotPanel .shotSection{display:grid;gap:9px;border-top:1px solid var(--border);padding-top:12px}
+#shotPanel .shotSection h3{font-size:16px}
+#shotPanel .shotControls{display:grid;grid-template-columns:minmax(0,2fr) 1fr 1fr;gap:10px}
+#shotPanel label{min-width:0;font-size:14px;margin:0}
+#shotPanel .shotControls label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;white-space:nowrap}
+#shotPanel :is(input[type=number],select){padding:6px 9px;min-height:34px;width:100%;text-overflow:ellipsis}
+#shotQueue{font-size:14px;font-weight:500;color:#91d5ff}
+#shotVisual{grid-template-columns:repeat(auto-fit,minmax(85px,1fr))}
+#shotVisual>div{display:grid;gap:4px;border-radius:7px;padding:8px 10px;border:1px solid var(--border);font-size:13px}
+#shotVisual strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#shotVisual span{color:var(--dim);font-size:12px}
+#shotVisual>div[data-on=true]{border-color:#37776d;background:#112d30}
+#shotVisual [data-on=true] span{color:#73eacd}
+#shotPanel summary{font-size:15px;color:#92d9ff;cursor:pointer;padding:6px 0}
+#shotMap .cutRows{display:grid;gap:6px;max-height:30vh;overflow:auto;padding:5px}
+#shotPanel .cutRows label{display:grid;grid-template-columns:5em minmax(0,1fr) 110px;gap:10px;align-items:center}
+#shotMap .cutRows span{font-size:13px;line-height:1.4}
+#shotMap .row{margin-block:10px}
+@container cue-deck (max-width:350px){
+ #showShots svg{display:none}
+ #cueDeck #shotStrip button{padding-inline:4px}
+ #shotStrip{gap:3px}
+}
+@media(max-width:580px){
+ body.console dialog#shotPanel[open],body.console dialog#soundDelivery[open]{padding:12px;gap:9px}
+ #shotPanel .shotModes{grid-template-columns:1fr 1fr}
+ #shotPanel .shotControls{grid-template-columns:1fr 1fr}
+ #shotPanel .shotControls label:first-child{grid-column:1/-1}
+ #shotPanel .cutRows label{grid-template-columns:auto 1fr 94px;gap:4px}
+ #shotPanel button{padding:5px 8px}
+}

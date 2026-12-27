@@ -1,4 +1,8 @@
 import {programView} from './film.mjs';
+import {mountRoom} from './room-picture.mjs';
+import {roomMotion,bindPresenter,presenterRoom} from './room-motion.mjs';
+import {offerPersonMatte} from './picture.mjs';
+import {makePersonMatte} from './person-matte.mjs';
 import {movieDesk,movieActions,releaseMovie,describeMovie,playbackHint} from './movies.mjs';
 import {assistantPanel} from './assistant-panel.mjs';
 import {workbench} from './workbench.mjs';
@@ -56,6 +60,113 @@ let expiry=0,paired=false,changed=false,eventRows=[],sequence=0;
 const actors=characters.filter(a=>a.id!=='lili'),sets=[...scenes],stories=[SAMPLE],phrases=[],imports=new Map(),errors=[],config=prefs();
 const bundled=[...actors],removedKey='nightdesk-removed-actors-01';
 let removed=new Set();
+let localLook=null,previousLook=config.previousLook;
+function installLook(){
+ if(!localLook)return;
+ const cast=find(actors,localLook.pairedHost);
+ bindPresenter(cast,localLook);
+ const wide=$('liveShape');
+ const roomBtn=$('roomToggle');
+ const motion=roomMotion(localLook);
+ if(motion){
+   const button=$('roomCurrent'),panel=$('roomMotion');
+   const talk=$('talkMotion'),light=$('lakeMotion');
+   $('sceneBehind').onclick=()=>{show(false);$('backdropFiles').click()};
+   const show=open=>{
+     panel.hidden=!open;button.setAttribute('aria-expanded',String(open));
+     if(open)motionStatus()
+   };
+   button.onclick=()=>show(panel.hidden);
+   $('closeMotion').onclick=()=>{show(false);button.focus()};
+   document.addEventListener('pointerdown',e=>{
+     if(!panel.hidden&&!panel.contains(e.target)&&!button.contains(e.target))show(false)
+   });
+   panel.addEventListener('change',()=>{
+     try{motion.change(talk.checked,light.checked)}
+     catch{
+       talk.checked=motion.talk;light.checked=motion.light;
+       toast('动效设置没有保存，请检查本站存储权限。')
+     }
+     motionStatus()
+   });
+   document.addEventListener('keydown',e=>{
+     if(e.key==='Escape'&&!panel.hidden){show(false);button.focus()}
+   })
+ }
+ const snapshot=()=>({actor:radio.actor.id,scene:radio.scene.id,mode:radio.mode,layout:wide.value,for:localLook.id});
+ const available=()=>cast&&actors.includes(cast)&&sets.includes(localLook);
+ const active=()=>radio.scene===localLook&&radio.actor===cast;
+ const applyLook=()=>{
+   previousLook=snapshot();
+   // A change of orientation shouldn't reduce resolution or remove an existing disclosure.
+   const old=radio.overlayByLayout.landscape;
+   if(['mark','both'].includes(radio.overlay)&&!['mark','both'].includes(old)){
+     previousLook.wideMode=old;
+     radio.overlayByLayout.landscape=old==='caption'?'both':'mark'
+   }
+   change(cast,localLook,'host',document.body.hasAttribute('data-console-edition')?wide.value:wide.value.replace(/^[^-]+/,'landscape'))
+ };
+ const change=(actor,scene,mode,shape)=>{
+   radio.mode=mode;
+   if(actor!==radio.actor)radio.changeActor(actor,scene,'segment');
+   else sceneChange(scene);
+   if(shape&&shape!==wide.value){
+     wide.value=shape;
+     wide.dispatchEvent(new Event('change',{bubbles:true}))
+   }
+   selectors();changedState()
+ };
+ if(available()&&previousLook?.for!==localLook.id&&immediate()&&!locked()&&radio.story.source!=='film'){
+   applyLook()
+ }
+ roomBtn.onclick=wrap(()=>{
+   if(!immediate()||radio.swap||locked()||studio.audition||radio.pending)throw Error('请先暂停并处理待播互动，再切换整套画面。');
+   if(studio.feed.live||$('windowEnd').hidden===false)throw Error('请先关闭节目输出，再切换整套画面。');
+   if(active()&&previousLook){
+     const a=previousLook.actor===sceneOnly.id?sceneOnly:find(actors,previousLook.actor);
+     const s=previousLook.scene===blankScene.id?blankScene:find(sets,previousLook.scene);
+     if(!a||!s)throw Error('之前的素材已移除，请在画面中另选角色或背景。');
+     if(['clean','caption'].includes(previousLook.wideMode))radio.overlayByLayout.landscape=previousLook.wideMode;
+     change(a,s,previousLook.mode,previousLook.layout);toast('已恢复之前的角色、背景和画幅。')
+   }else if(available()){
+     applyLook();toast('已应用「'+localLook.name+'」，可在画面布局里调整。')
+   }
+ });
+}
+function motionStatus(){
+ const motion=roomMotion(localLook);
+ const state=studio.feed.pictureStatus();
+ const talk=state.issue||motion.issue||(motion.loading?'正在加载口型':state.motion);
+ put('motionNow',talk+' · '+state.scenery);
+ const meter=$('mouthMeter');
+ meter.hidden=state.opening===undefined;
+ if(!meter.hidden)meter.value=state.opening
+}
+function showLook(){
+ if(!localLook)return;
+ const original=radio.scene===localLook;
+ const active=!!presenterRoom(radio.actor,radio.scene);
+ const available=sets.includes(localLook)&&!!find(actors,localLook.pairedHost);
+ $('roomDock').hidden=!available&&!active;
+ $('roomToggle').hidden=!available;
+ $('roomAspect').hidden=!active;
+ const motion=roomMotion(localLook),open=!!motion&&(original||active);
+ motion?.select(active&&!locked());
+ $('roomCurrent').disabled=!open||locked();
+ $('motionLabel').hidden=!open;
+ put('roomLabel',original||active?radio.scene.name:'本机布景');
+ $('roomCurrent').title=open?'调整「'+radio.scene.name+'」动效或更换背景':'';
+ if(!open||locked()){$('roomMotion').hidden=true;$('roomCurrent').setAttribute('aria-expanded','false')}
+ if(open){
+   $('talkMotion').checked=motion.talk;$('talkMotion').disabled=!active;
+   $('lakeMotion').checked=motion.light;
+   $('lakeMotion').parentElement.hidden=!original;
+   $('sceneBehind').disabled=!!(busyImport||radio.busy||radio.canSkip||radio.swap);
+   put('sceneBehind',radio.busy?'暂停后换景':'换背景')
+ }
+ put('roomToggle',original&&active?'恢复之前画面':localLook.name);
+ $('roomToggle').disabled=locked()||busyImport||!!radio.swap||!!studio?.audition;
+}
 function saveRemoved(next){
  try{localStorage.setItem(removedKey,JSON.stringify([...next]))}
  catch{throw Error('浏览器无法保存角色列表，请允许本站保存数据后重试。')}
@@ -89,8 +200,8 @@ function log(e){
      if(radio.clip?.action==='page')sound.effect()
    }
  }
- if(['PAUSE','AUDIO_ERROR'].includes(e.type))sound.quiet();
- if(e.type==='ACTOR_SWITCH')toast('已切换到'+radio.actor.name+'，未播旧回复已清除');
+ if(['PAUSE','AUDIO_ERROR'].includes(e.type))sound.quiet(e.type==='PAUSE');
+ if(e.type==='ACTOR_SWITCH'&&radio.actor.id!==radio.scene?.pairedHost)toast('已切换到'+radio.actor.name+'，未播旧回复已清除');
  if(e.type==='REPLY_EXPIRED')toast('回复排队已超时，本条不会补播');
  if(e.type==='CANCEL_REPLY'&&!e.welcome||e.type==='SKIP_REPLY')toast('已跳过本条回复')
 }
@@ -99,8 +210,8 @@ function save(){
  const {index,part,phase,queue}=radio;
  const offset=radio.active?.kind==='story'?radio.position():radio.offset;
  const point=queue[index]?.resume?{...queue[index].resume,index,...(phase==='stopped'?{phase}:{})}:['idle','ended'].includes(phase)?null:{index,part,offset,phase:phase==='stopped'?'stopped':phase==='manual'?'manual':'paused'};
- if(!remember({queue:queue.map(x=>x.id),actor:radio.actor.id,scene:radio.scene.id,mode:radio.mode,levels:sound.levels(),loopQueue:radio.loopQueue,screenOn:keepScreenOn,muted:radio.muted,point,keep:$('keep').checked,layout:$('liveShape').value,overlay:radio.overlay,overlayByLayout:radio.overlayByLayout,
-    listen:$('listenMode').value,maxReplies:Number($('replyLimit').dataset.preferred)||3,platform:$('platformTarget').value}))notice('浏览器未能保存本次进度。请在关闭前导出节目单。')
+ if(!remember({previousLook,queue:queue.map(x=>x.id),actor:radio.actor.id,scene:radio.scene.id,mode:radio.mode,levels:sound.levels(),loopQueue:radio.loopQueue,screenOn:keepScreenOn,muted:radio.muted,point,keep:$('keep').checked,layout:$('liveShape').value,overlay:radio.overlay,overlayByLayout:radio.overlayByLayout,
+    lastBedLevel:sound.lastBedLevel,listen:$('listenMode').value,maxReplies:Number($('replyLimit').dataset.preferred)||3,platform:$('platformTarget').value}))notice('浏览器未能保存本次进度。请在关闭前导出节目单。')
 }
 function changedState(){
  if(changed)return;changed=true;
@@ -150,7 +261,9 @@ function mini(action='listen'){
 }
 function time(){
  if(!ready||closing)return;const v=programView(radio);
- paint($('preview'),v);studio.feed.previewSides(v);sound.adjustMusic();layout?.tick();put('now','第 '+v.part+' / '+v.count+' 段 · '+stamp(v.elapsed)+' / '+stamp(v.duration));
+ paint($('preview'),v);studio.feed.previewSides(v);sound.adjustMusic();layout?.tick(v);put('now','第 '+v.part+' / '+v.count+' 段 · '+stamp(v.elapsed)+' / '+stamp(v.duration));
+ if(!$('roomMotion').hidden)motionStatus();
+ desk?.meters(v);
  const hint=radio.swap?'已预约'+(radio.swap.when==='story'?'篇末':'下一段')+'切到'+radio.swap.actor.name+' · 当前角色 '+radio.actor.name:
    playbackHint($('preview'),v)||(radio.actor.photo?radio.actor.name+' · 静态图片 · 保留原比例':
    paired?'主控与遥控已同步 · '+radio.actor.name+' · '+radio.scene.name:
@@ -161,7 +274,8 @@ function time(){
  $('progress').value=v.progress;
 }
 function render(){
- const marked=radio.overlay==='mark'||radio.overlay==='both';
+ showLook();
+ const marked=studio.feed.marked;
  put('toggleMark',marked?'AI 标识已开':'开启 AI 标识');
  $('toggleMark').setAttribute('aria-pressed',String(marked));
  put('markHint',marked?'请同时核对平台声明':'开播前请核对 AI 标识');
@@ -169,7 +283,7 @@ function render(){
  put('phase',v.status+(v.muted?' · 已静音':''));put('counter',radio.queue.length?'节目 '+(radio.index+1)+' / '+radio.queue.length+' · '+v.source:'暂无节目');put('title',v.title);
  put('play',radio.busy?'暂停':v.phase==='ended'?'从头试播':v.phase==='stopped'?'解除急停':v.phase==='idle'?'开始试播':'继续故事');
  $('importUse').disabled=busyImport||!editing()||radio.canSkip;
- $('play').disabled=deny||busyImport||(!playable(radio.story)&&!radio.busy&&v.phase!=='stopped');
+ $('play').disabled=deny||busyImport||(!playable(radio.story)&&!radio.busy&&!locked());
  $('take').disabled=locked();$('skip').disabled=!radio.canSkip;$('auto').checked=radio.auto;$('auto').disabled=locked();
  $('host').value=radio.swap?.actor.id||radio.actor.id;$('scene').value=radio.scene.id;$('mode').value=radio.mode;
  $('demoMovie').hidden=radio.actor===sceneOnly||!actors.some(a=>a.movie&&a.builtin)||!!radio.actor.movie||!!radio.swap||locked();
@@ -394,7 +508,7 @@ async function removePack(p,list){
      if(background)sceneChange(next);
      else radio.changeActor(sceneOnly,null,'segment')
    }
-   if(p.photo||scenery(p))forgetStill(p.id);
+   if(!builtin&&(p.photo||scenery(p)))forgetStill(p.id);
    selectors();radio.tell('REMOVE_PACK');toast('已删除「'+p.name+'」'+(builtin?' · 可恢复':''))
  }finally{busyImport=false}
 }
@@ -465,6 +579,7 @@ async function action(name,id,remote=false){
  if(name==='mute'){radio.setMute(!radio.muted);return}
  if(name==='resume'){
   sound.mix.closeMic();
+  if(radio.phase==='manual'&&!playable(radio.story))return radio.releaseManual();
   if(radio.busy||busyImport||!playable(radio.story)||(remote&&radio.phase!=='paused'))return;
   const n=++epoch;await sound.unlock();
   if(n===epoch&&!closing&&!deny)radio.play()
@@ -477,6 +592,7 @@ function handlers(){
    changedState()
  };
  bind('toggleMark',()=>{
+   if(studio.feed.performer)return toast('合成主持人画面保留 AI 合成标识，撤下后恢复原设置。');
    const options={clean:'mark',mark:'clean',caption:'both',both:'caption'};
    $('frameText').value=options[$('frameText').value];
    $('frameText').onchange()
@@ -545,6 +661,7 @@ function handlers(){
  // With a dialog open the first Esc only closes it. A dialog that is busy saving cannot close, so Esc still stops.
  document.addEventListener('keydown',ev=>{
    if(ev.key!=='Escape'||ev.repeat)return;
+   if(!$('roomMotion').hidden)return;
    const open=document.querySelector('dialog[open]');
    if(open&&!(open.id==='deskDialog'&&$('sheetCancel').disabled))return;
    action('stop')
@@ -600,21 +717,28 @@ function end(){
  guide?.dispose();channelsPanel?.dispose();liveTools?.dispose();director?.cancel('离开主控',true);studio?.dispose();sound?.silence();sound?.films.dispose();
 }
 async function init(){
- let bank,bankError,hasPortrait,samples;
+ let bank,bankError,hasPortrait,samples,roomInfo;
  try{
   let result;for(let attempt=0;attempt<3;attempt++){
    try{result=await call('claim',{fresh:true});break}catch(e){if(e.code!==409||attempt===2)throw e;await new Promise(done=>setTimeout(done,130))}
   }
   owner=result.key;operatorProof=result.operator;spki=result.spki;videoEnabled=!!result.videos;network(true);
   if(result.layoutPreview){
-    document.title='NightDesk · 功能预览';
+    document.title=result.controlDesk?'NightDesk · 直播控制台':'NightDesk · 功能预览';
     document.querySelector('.brand em').textContent='预览';
-    if(!config.layout)config.layout='landscape'
+    if(!config.layout)config.layout=result.controlDesk?'portrait-720':'landscape'
   }
+  document.body.toggleAttribute('data-console-edition',!!result.controlDesk);
+  document.body.toggleAttribute('data-audition-file',!!result.hasAudition);
+  document.body.toggleAttribute('data-face-demo',!!result.hasFaceDemo);
+  roomInfo=result.roomSet;
+  if(result.setError)errors.push(result.setError);
+  if(result.personMask)offerPersonMatte(makePersonMatte(toast));
   bank=result.voiceBank;bankError=result.voiceError;hasPortrait=result.portrait;samples=result.samples;
  }catch(e){if(e.code===409){deny=true;notice(e.message+'。若刚关闭，约 13 秒后刷新重试。');return}throw e}
  void watchStorage(state=>{put('storageState',state);put('storageTip',state+'。清除网站数据会删除浏览器里的素材，请保留原文件。')});
- movies=movieDesk({auth:()=>({owner,operator:operatorProof}),go,notify:toast,used:(actor,existing=false)=>{
+ const auth=()=>({owner,operator:operatorProof});
+ movies=movieDesk({auth,go,notify:toast,used:(actor,existing=false)=>{
    if(existing){
      if(removed.has(actor.id))restoreActors(actor.id);
      actor=find(actors,actor.id)
@@ -628,6 +752,12 @@ async function init(){
  if(videoEnabled){
    try{const clips=await movies.load();actors.push(...clips);bundled.push(...clips.filter(a=>a.builtin))}catch(e){errors.push(e.message);videoEnabled=false}
  }
+ if(roomInfo&&videoEnabled){
+   try{
+     localLook=await mountRoom(roomInfo,auth,toast);
+     sets.push(localLook);scenes.push(localLook)
+   }catch(e){errors.push(e.message)}
+ }
  try{
    const saved=JSON.parse(localStorage.getItem(removedKey)||'[]');
    if(!Array.isArray(saved))throw Error();
@@ -636,7 +766,7 @@ async function init(){
       const target=list===bundled?actors:list===scenes?sets:stories;target.splice(target.indexOf(a),1)
     }
  }catch{errors.push('无法读取内置形象移除记录，请检查浏览器的本机存储。')}
- sound=new Sound(config.levels||{});
+ sound=new Sound(config.levels||{},config.lastBedLevel);
  providers={staged:true,text:new LocalText(),voice:new LocalVoice(k=>sound.length(k)),failText:false,failVoice:false};
  const local=sound.localSamples(samples);
  let assets=[];
@@ -660,7 +790,7 @@ async function init(){
    if((still||hasPortrait)&&await preparePortrait(still))actors.unshift(lili)
  }catch{errors.push('小璃璃原画无法打开，请重新导入已确认的原件。')}
  if(bank){
-   try{await mountWelcomes(bank,sound,phrases,removed,{owner,operator:operatorProof})}
+   try{await mountWelcomes(bank,sound,phrases,removed,auth())}
    catch(e){bankError='本机语音包的欢迎语未加载。'+e.message}
  }
  await local;
@@ -719,7 +849,7 @@ async function init(){
  selectors();sliders();handlers();movies.bind(videoEnabled);
  opsDesk=operator({radio,director,actors,sets,bind,wrap,notify:toast,choose,sceneChange,events:eventRows});
  studio=newStudio({radio,sound,actors,sets,stories,imports,phrases,director,hideBank:id=>saveRemoved(new Set([...removed,id])),built:()=>notice(''),notify:toast,bind,button,go,wrap,row,voice,reload:()=>{selectors();$('levels').replaceChildren();sliders();render();save()}});
- await studio.feed.loadLayouts();
+ await studio.feed.loadLayouts(localLook);
  for(const id of ['editFrame','quickLayout'])bind(id,()=>studio.feed.editLayout());
  const helpers={radio,sound,director,studio,bind,wrap,go,platform:config.platform,notify:toast,change:changedState,relay:()=>relay&&!deny,playable,ready:()=>ready&&!busyImport&&!closing&&!deny,
    sync:async()=>{const v=radio.snapshot();if(v.canSkip||locked())throw Error('请先处理待播互动。');
@@ -729,12 +859,12 @@ async function init(){
  };
  planner=roomPlanner({actors,stories,radio,playable,loadProgram,wrap});
  if(location.hash==='#rooms')planner.open();
- guide=onboard(helpers);channelsPanel=channels(helpers);liveTools=liveDesk({...helpers,resume:()=>action('resume'),auth:()=>({owner,operator:operatorProof})});
+ guide=onboard(helpers);channelsPanel=channels(helpers);liveTools=liveDesk({...helpers,resume:()=>action('resume'),auth});
  desk=workbench({...helpers,el,button,put,actors,sets,stories,phrases,imports,movies,choose,sceneChange,selectors,removeActor,restoreActors,removeStory,removeScene:s=>removePack(s,sets),editing,locked,useStory,resume:()=>action('resume'),voice,planner,live:liveTools});
  helper=assistantPanel({...helpers,action,desk,live:liveTools,auth:()=>({owner,operator:operatorProof,spki})});
  ready=true;
- layout=layoutDesk({...helpers,disc:desk,helper,live:liveTools,choose,sceneChange,action,useStory,sets,stories,actors,el,button,put,legacy:Array.isArray(config.queue)||assets.length>0});
- radio.tell('LOCAL_READY');render();
+ layout=layoutDesk({...helpers,disc:desk,helper,hideServices:guide.hide,live:liveTools,choose,sceneChange,action,useStory,sets,stories,actors,el,button,put,legacy:Array.isArray(config.queue)||assets.length>0});
+ installLook();radio.tell('LOCAL_READY');render();
  if(queue.some(s=>s.source==='missing'))notice('节目单里有录音缺失，位置已保留。请导入原音频和编排，或恢复完整备份。');
  else if(bankError)notice(bankError);
  else if(errors.length)notice('部分本机素材无法打开，请查看体检与日志。');

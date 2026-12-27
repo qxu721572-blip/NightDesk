@@ -1,12 +1,24 @@
-# NightDesk 0.5.3 功能预览 · 自由布局与手机导播
+# NightDesk 0.5.3 预览 2 · 直播控制台
 
-把预录节目、主持人、音乐、互动插播和图层组合到同一画面。Windows 面向完整直播工作台，手机可以独立编排与播放节目。**本版提供安装包和源码，尚未在手机真机或三个平台做公开直播验收。**
+用一份节目录音和一段主持人视频做本机试播。可直接使用已有成片，在本机试读并对口型，也可以先预制换脸，再核对节目声音和画面。控制台可把信号送给本机的直播软件，对外开播由使用者操作。
 
-## 下载
+**[下载 Windows 64 位控制台](https://github.com/qxu721572-blip/NightDesk/releases/download/v0.5.3-preview.2/NightDesk-0.5.3-Preview.2-Windows.zip)**　·　[试播与虚拟设备说明](直播控制台说明.md)　·　[版本说明及校验值](https://github.com/qxu721572-blip/NightDesk/releases/tag/v0.5.3-preview.2)　·　[稳定版](https://github.com/qxu721572-blip/NightDesk/releases/latest)
+
+## 第一次试播
+
+1. 完整解压 Windows 包，双击外层的 **启动直播控制台.exe**。把自己的录音或原声视频拖到「当前节目」。
+2. 已有主持人成片时，可将一份录音和一段成片一起导入。也可进入「换脸与口型」，选择离线试播或云端预制。请使用有权合成与播出的素材。云端服务需另行授权，可能产生费用。
+3. 试读后点「接入并核对开播」。仅在本机检查时关闭确认页，再点「继续播放」。要送至其他软件，可按[设备说明](直播控制台说明.md)单独注册本机采集源并核对收流。**Esc 用于急停**。
+
+通用包内含本机人像分割、面部特征定位和文字识别所需的通用组件，不附带个人音色、人像、录音、云端凭证或声卡驱动。
+
+## 其他下载
+
+手机端沿用预览 1 的独立下载。手机导播和 Windows 工作台支持交换布局包，人物、背景和节目素材需要在各自设备上选择。
 
 | 使用场景 | 下载 | 打开方式 |
 | --- | --- | --- |
-| Windows 64 位 | [Windows 功能预览包](https://github.com/qxu721572-blip/NightDesk/releases/download/v0.5.3-preview.1/NightDesk-0.5.3-Preview-Windows.zip) | 解压后双击外层的「启动功能预览.exe」，首次横屏，和日常版分开保存 |
+| Windows 旧版 | [自由布局预览包](https://github.com/qxu721572-blip/NightDesk/releases/download/v0.5.3-preview.1/NightDesk-0.5.3-Preview-Windows.zip) | 解压后双击外层的「启动功能预览.exe」，首次横屏，和日常版分开保存 |
 | Android 10 及以上 | [安卓 APK](https://github.com/qxu721572-blip/NightDesk/releases/download/v0.5.3-preview.1/NightDesk.apk) | 本地试用签名，核对来源后安装。直推需要设备编码支持和当场的平台授权 |
 | iPhone | [Scriptable 导入包](https://github.com/qxu721572-blip/NightDesk/releases/download/v0.5.3-preview.1/NightDesk.scriptable) | 安装 [Scriptable](https://apps.apple.com/cn/app/scriptable/id1405459188)，从「文件」导入后在应用内打开。此版本没有独立 IPA |
 | 免安装试用 | [单文件手机版](https://github.com/qxu721572-blip/NightDesk/releases/download/v0.5.3-preview.1/NightDesk.html) | 保存后用支持脚本的浏览器打开 |
@@ -14,7 +26,7 @@
 
 [版本说明与校验文件](https://github.com/qxu721572-blip/NightDesk/releases/tag/v0.5.3-preview.1) · [预览使用说明](功能预览说明.md) · [手机指南](mobile/README.md) · [Windows 稳定版](https://github.com/qxu721572-blip/NightDesk/releases/latest)
 
-## 新版操作
+## 布局与手机导播
 
 - **摆画面**　点「画面布局」或手机上的「布局」。拖动主持人、标题、字幕、贴图和特效，调大小、镜像、透明度、前后顺序。横竖屏各自保存。
 - **播的时候切换**　在「布局包」中把当前预览存到开场、主讲或互动。主控会出现相应快切键。切换时保留已打开的 AI 标识，节目和配乐继续。
@@ -23,15 +35,15 @@
 
 ![手机导播的节目单和播放控制](docs/mobile-0.5.3.png)
 
-## Windows 直播工作台
+## Windows 原工作台
 
 ![直播模式实测。左边是节目预览，中间是停顿倒计时和本机模型拟答，右边是模拟留言与本场计数](docs/nightdesk-0.5.png)
 
-[语音包格式与安装](app/README.md#本机语音包) · [本版验收](NightDesk-0.5.3-本机验收.md)
+[语音包格式与安装](app/README.md#本机语音包) · [原工作台验收](NightDesk-0.5.3-本机验收.md)
 
 需要固定音色时，在「话术与规则」关闭 Windows 慧慧。这里也能逐条删除欢迎录音、清空默认话术。增强识别连续三帧较慢且没有结果时，会自动改用 Windows 文字识别。
 
-1. **选故事**　预览版解压后双击「启动功能预览.exe」，稳定版使用「启动夜读电台.exe」。拖入故事录音或成片，也可以先用免费示例。升级用户可在顶栏切到简易模式。
+1. **选故事**　旧版布局预览解压后双击「启动功能预览.exe」，稳定版使用「启动夜读电台.exe」。拖入故事录音或成片，也可以先用免费示例。升级用户可在顶栏切到简易模式。
 2. **选画面**　选「纯景电台」和自己的背景，或者选择一位角色。点「本机彩排 30 秒」，听回放，检查声音、画面和回应。
 3. **选平台**　选择本机、抖音、B 站或视频号。点「进入直播模式」看开播检查。直播工具只采集「NightDesk 节目画面」，共享互动窗口前请自己核对范围。对外开播仍由你在平台端操作。
 
@@ -54,6 +66,14 @@
 
 安装 Node.js 24 后，在 `app` 目录运行 `node --test "tests/*.test.mjs"`。基础测试不需要模型、平台账号或付费接口。
 
-Windows 运行时和识别组件随通用包提供。源码复核可用 PowerShell 运行 `.\tools\prepare-windows.ps1 -Package .\NightDesk-0.5.3-Preview-Windows.zip`。脚本核对 SHA-256，不会下载或自动运行程序。随后可执行 `.\app\runtime\node.exe .\app\server.mjs --layout-preview --open`。手机与 Windows 的构建步骤见[构建说明](mobile/BUILD.md)。
+Windows 直接试用请下载上方的完整压缩包。源码归档不包含可执行组件。要从源码核对控制台，可用 PowerShell 在源码根目录运行以下命令。将 `-Package` 换为实际下载的 ZIP 路径。脚本检查原包校验值，只提取运行依赖，不会安装设备。
+
+```powershell
+.\tools\prepare-windows.ps1 -Package .\NightDesk-0.5.3-Preview.2-Windows.zip
+$env:STORY_RADIO_PORT='27637'
+.\app\runtime\node.exe .\app\server.mjs --layout-preview --control-desk --open
+```
+
+虚拟设备注册和送流请使用完整 Windows 包的目录结构。[手机与布局预览构建](mobile/BUILD.md)沿用之前的版本。
 
 [MIT](LICENSE) 适用于 NightDesk 自有代码，包括代码绘制的晚舟和山岚。**栖月·窗边夜读.ndrole** 中的视频、用户素材和第三方组件另有权利范围，见 [第三方许可](第三方许可.txt)。

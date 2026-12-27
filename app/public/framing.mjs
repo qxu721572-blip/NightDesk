@@ -1,5 +1,6 @@
 // The editor, desktop output and handheld player use the same bottom-to-top list.
 // All centres are fractions of the output, never CSS pixels or source pixels.
+import {defaultLight,paintPicture} from './picture.mjs';
 export const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 export function layer(kind,name,x=.5,y=.5){
  return {kind,name,x,y,scale:1,alpha:1,hidden:false,locked:false}
@@ -54,6 +55,7 @@ function caption(c,l,rect,value){
 }
 export function compose(c,layers,sources,editing=false){
  const {width:w,height:h}=c.canvas;
+ let backdrop=false;
  c.fillStyle='#0c1621';c.fillRect(0,0,w,h);
  for(const l of layers){
    if(l.hidden)continue;
@@ -64,8 +66,16 @@ export function compose(c,layers,sources,editing=false){
    if(l.angle)c.rotate(l.angle*Math.PI/180);
    if(l.flip)c.scale(-1,1);
    if(rect.font)caption(c,l,rect,src||'字幕位置预览');
-   else if(src.paint){c.translate(-rect.w/2,-rect.h/2);src.paint(c,rect.w,rect.h)}
-   else c.drawImage(src,-rect.w/2,-rect.h/2,rect.w,rect.h);
+   else{
+     c.translate(-rect.w/2,-rect.h/2);
+     let effect=sources.effects?.[l.kind];
+     if(l.kind==='host'&&l.cut?.mode==='person'&&backdrop&&sources.relight){
+       const light=l.cut.light??defaultLight;
+       if(light)effect=sources.relight(c,rect,light)
+     }
+     paintPicture(c,l,src,rect.w,rect.h,effect);
+     if(l.kind==='back')backdrop=l.alpha>0
+   }
    c.restore()
  }
 }

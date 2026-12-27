@@ -13,7 +13,7 @@ export function timeSlot(at,selected='auto'){
  return slots.find(s=>s[0]===selected)||slots[i]
 }
 export function newPace(now){
- return {chat:-Infinity,welcome:-Infinity,idle:now,arrival:null,comments:0,entries:0,greetings:0,answers:0,generated:0,chats:0}
+ return {chat:-Infinity,welcome:-Infinity,idle:now,arrival:null,comments:0,entries:0,greetings:0,answers:0,completed:0,generated:0,chats:0}
 }
 export function trackFrame(p,result,now){
  if(result.first)return;

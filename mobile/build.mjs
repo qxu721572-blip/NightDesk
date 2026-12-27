@@ -10,7 +10,7 @@ if(!process.argv[2])throw Error('请指定输出目录。');
 const dest=resolve(process.argv[2]),site=join(dest,'web');
 if(dest===here||site===here)throw Error('请在源码目录外生成。');
 await mkdir(site,{recursive:true});
-const modules=[pub+'framing.mjs',pub+'lights.mjs',pub+'frame-pack.mjs',pub+'frame-editor.mjs','lake.mjs','icons.mjs','platforms.mjs','audio.mjs','record.mjs','whip.mjs','phone.mjs','mobile.mjs'];
+const modules=[pub+'picture.mjs',pub+'framing.mjs',pub+'lights.mjs',pub+'frame-pack.mjs',pub+'editor-effects.mjs',pub+'frame-editor.mjs','lake.mjs','icons.mjs','platforms.mjs','audio.mjs','record.mjs','whip.mjs','phone.mjs','mobile.mjs'];
 const scores={};
 for(const key of ['waterlight','lantern','sundown']){
  const mp3=await get(pub+'music/'+key+'.mp3',null);
@@ -21,6 +21,12 @@ const code=(await Promise.all(modules.map(m=>get(m)))).join('\n;\n')
  .replace(/^import .*;\s*$/gm,'').replace(/^export /gm,'')
  .replace(/^const musicPath=.+;$/m,()=> 'const musicPath=key=>tracks[key];');
 if(!code.includes('key=>tracks[key]'))throw Error('请刷新打包用的配乐入口。');
+// Bundled modules share one scope. Classic script parsing silently replaces an earlier function of the same name.
+const functions=new Set();
+for(const [,name] of code.matchAll(/^(?:async )?function\s+(\w+)\s*\(/gm)){
+ if(functions.has(name))throw Error('手机导播合并时出现同名函数 '+name);
+ functions.add(name)
+}
 new vm.Script(code);
 const html=(await get('index.html'))
  .replace(/<link rel="stylesheet".+\n<link rel="stylesheet".+/,()=>'<style>'+css+'</style>')

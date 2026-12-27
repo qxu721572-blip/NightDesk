@@ -19,7 +19,7 @@ export class Radio{
   if(current!==story){this.index=this.queue.indexOf(current);return}
   this.index=Math.max(0,Math.min(i,this.queue.length-1));
   this.part=0;this.offset=0;this.problem='';this.clearComments();
-  this.phase=this.queue.length?'paused':'idle'
+  if(this.phase!=='stopped'&&this.phase!=='manual')this.phase=this.queue.length?'paused':'idle'
  }
  get clip(){return this.story.clips[this.part]}
  get nextIndex(){
@@ -49,19 +49,20 @@ export class Radio{
  position(){const t=this.port.position?.();return this.active&&Number.isFinite(t)?clamp(t,0,this.active.clip.duration):this.offset}
  interrupt(){
   this.handover=false;
+  if(this.phase==='ended'){this.index=0;this.part=0;this.offset=0}
   if(this.active?.kind==='story')this.offset=this.position();
   this.active=null;this.port.halt();
  }
  start(track,clip){
   if(track==='story'&&this.story.source==='missing'){
-    this.phase='paused';this.problem='等待补回原录音，未自动播放其他内容。';
+    this.phase='paused';this.problem='第 '+(this.index+1)+' 篇「'+this.story.title+'」缺少录音，已暂停。请补回原录音或恢复备份。';
     this.port.quiet?.();this.tell('MISSING_STORY');return false
   }
   const current={kind:track,clip,ticket:++this.serial,offset:track==='story'?this.offset:0};
   this.phase=track;this.active=current;
   try{this.port.play(current,ticket=>this.finish(ticket),(ticket,message)=>{
     if(this.active?.ticket!==ticket)return;
-    this.interrupt();this.clearComments();this.phase='error';this.problem=message;this.tell('AUDIO_ERROR')
+    this.interrupt();this.reply=null;this.clearComments();this.phase='error';this.problem=message;this.tell('AUDIO_ERROR')
   })}
   catch(e){this.active=null;this.port.halt();this.problem=e.message||'缺少音频';if(track==='reply'){this.reply=null;this.phase='paused';this.tell('REPLY_UNAVAILABLE');return this.afterBoundary()}this.phase='error';this.tell('AUDIO_ERROR');return false}
   if(track==='reply')this.replies++;
@@ -103,6 +104,7 @@ export class Radio{
  afterBoundary(paused=false){
   if(this.swap&&(this.swap.when==='segment'||!this.clip))this.applySwap();
   if(!this.clip){
+    if(this.pending)this.skip();
     this.clearComments();
     const next=this.nextIndex;
     if(next>=0){
@@ -136,6 +138,10 @@ export class Radio{
   this.phase='stopped';this.port.silence?.();this.tell('HARD_STOP');return true
  }
  reset(){if(this.phase!=='stopped')return false;this.phase='paused';this.tell('UNLOCK_NO_RESUME');return true}
+ releaseManual(){
+  if(this.phase!=='manual')return false;
+  this.phase='paused';this.tell('MANUAL_RELEASE');return true
+ }
  setMute(flag){this.muted=!!flag;this.port.mute?.(this.muted);this.tell('MUTE',{muted:this.muted})}
  clearComments(){this.pending=null;this.groups=[]}
  changeActor(actor,scene,when='story'){
@@ -152,7 +158,7 @@ export class Radio{
  }
  expire(){
   const at=this.now();this.groups=this.groups.filter(g=>at-g.since<60000);
-  if(this.pending&&at-this.pending.since>=60000){this.pending=null;this.tell('REPLY_EXPIRED')}
+  if(this.pending&&!this.pending.untilBoundary&&at-this.pending.since>=60000){this.pending=null;this.tell('REPLY_EXPIRED')}
  }
  receive(text,origin=null){
   this.expire();if(['manual','stopped','ended'].includes(this.phase))return null;
@@ -176,9 +182,13 @@ export class Radio{
   if(!['failText','failVoice'].includes(which))throw Error('未知故障');
   this.providers[which]=!!flag;this.clearComments();this.tell('PROVIDER_STATE',{which,flag:!!flag})
  }
- cue(index,part,offset=0){
-  if(this.busy||this.phase==='stopped'||!this.queue[index]?.clips?.[part]||!Number.isFinite(offset)||offset<0)return false;
+ cue(index,part,offset=0,{continuous=false}={}){
+  const playing=continuous&&this.phase==='story';
+  if((this.busy&&!playing)||this.phase==='stopped'||!this.queue[index]?.clips?.[part]||!Number.isFinite(offset)||offset<0)return false;
+  // End the old voice without sending PAUSE to the device and recording pipelines.
+  if(playing)this.interrupt();
   this.index=index;this.part=part;this.offset=Math.min(this.clip.duration||0,offset);
-  this.reply=null;this.clearComments();this.phase='paused';this.tell('CUE');return true
+  this.reply=null;this.clearComments();this.problem='';this.phase='paused';this.tell('CUE');
+  return !playing||this.play()
  }
 }

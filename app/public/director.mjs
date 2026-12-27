@@ -12,9 +12,9 @@ export class Director{
  hasRecording(line){return !!this.bankName&&this.bank.lines.includes(line)}
  get example(){return this.bank?.lines.includes(helloLine)?helloLine:this.bank?.lines.find(line=>!this.bank.greetings.includes(line))}
  previewing=false;
- async previewRecording(line=this.example){
+ async previewRecording(line=this.example,stillHere=()=>true){
    const {radio:r,sound}=this,actor=r.actor;
-   const available=()=>actor===r.actor&&['idle','paused'].includes(r.phase)&&!r.muted&&!r.canSkip;
+   const available=()=>stillHere()&&actor===r.actor&&['idle','paused'].includes(r.phase)&&!r.muted&&!r.canSkip;
    if(this.previewing||!available()||!this.hasRecording(line))return;
    this.previewing=true;
    try{
@@ -24,7 +24,8 @@ export class Director{
      if(!available())return;
      sound.buffers.set('bank-preview',buffer);
      try{sound.preview('bank-preview')}finally{sound.buffers.delete('bank-preview')}
-     this.notify('本机试听 · '+line)
+     this.notify('本机试听 · '+line);
+     return sound.monitor
    }finally{this.previewing=false}
  }
  requireLocal(line){
@@ -241,8 +242,11 @@ export class Director{
   if(!Number.isFinite(speed)||speed<.8||speed>1.2)throw Error('短句语速超出范围。');
   const duration=this.sound.length(p.key);if(!(duration>0&&duration<=10&&duration/speed<=10))throw Error('请准备十秒内的原声短句');
   if(!this.acceptsPhrase(p))throw Error('这条预录不属于当前角色');
-  r.pending={id:'rec'+(++r.revision),actor:p.actor,line:p.line,action:'nod',since:r.now(),recorded:true,ready:true,
-     script:p.script,atEnd:p.atEnd,welcome:!!p.welcome,occasion:p.occasion,windows:!!p.windows,
+  if(!r.story.clips.slice(r.part).some(c=>c.canReply))throw Error('本篇剩余段落没有可插话的停顿。');
+  // A shared bank clip can belong to the backdrop. The boundary checks the host who queued it.
+  r.pending={id:'rec'+(++r.revision),actor:r.actor.id,line:p.line,action:'nod',since:r.now(),recorded:true,ready:true,
+     untilBoundary:!p.welcome&&!p.atEnd&&p.occasion!=='gift',
+     script:p.script,atEnd:p.atEnd,welcome:!!p.welcome,bankId:p.bankId,occasion:p.occasion,windows:!!p.windows,
      status:p.occasion==='cue'?'主播口播':p.occasion==='host'?'主动主持':p.occasion==='gift'?'礼物致谢':p.script?'话术插播':p.occasion==='idle'?'空闲闲聊':p.occasion==='entry'?'进场欢迎':p.welcome?'定时欢迎':'预录短句',
      label:p.occasion==='cue'?(p.windows?'口播台 · 慧慧':'口播台 · 录音'):p.occasion==='host'?'主动主持 · '+(p.windows?'本机语音':this.bankName):p.original&&this.bankName&&!p.windows?this.bankName+' · 本机录音':p.script?'话术 · 本机语音':p.occasion==='idle'?'闲聊 · 本机合成':p.welcome?(p.original?'欢迎语 · 预录原声':'欢迎语 · 本机合成'):'预录短句 · 直接播放',clip:{key:p.key,duration,start:0,speed}};
   r.tell(p.welcome?'WELCOME_ARM':'RECORDED_ARM')

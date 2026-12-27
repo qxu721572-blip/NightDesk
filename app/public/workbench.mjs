@@ -1,4 +1,5 @@
 import {sceneGroups} from './scene-groups.mjs';
+import {shotDirector} from './shot-director.mjs';
 import {giftScenes} from './scenes.mjs';
 import {materialShelf} from './shelf.mjs';
 import {scriptBook} from './scripts.mjs';
@@ -45,6 +46,7 @@ export function workbench(options){
  try{preferred=localStorage.getItem(pref)||''}catch{notify('未能读取房间选择。')}
  planner.open();
  const shelf=materialShelf(env),gifts=giftScenes(env),cycles=sceneGroups(env);
+ const shots=env.studio.feed.shots=shotDirector(env,cycles);
  const scripts=scriptBook({...env,shelf});
  function origin(kind){
    const items=planner.list(),room=items.find(v=>key(v)===from.value)||items[0];
@@ -138,7 +140,7 @@ export function workbench(options){
    return env.button('执行规则',()=>scripts.execute(g,rule),r.phase!=='story'||r.muted,'direct')
  }
  function event(e){
-   scripts.onEvent(e);gifts.event(e);cycles.event(e);
+   scripts.onEvent(e);gifts.event(e);cycles.event(e);shots.event(e);
    if(e.type==='REPLY_START')answering=r.reply?.origin?'刚刚已回应 · '+r.reply.origin.name+'　'+r.reply.line:null;
    if(e.type==='REPLY_FINISH'&&answering){history=answering;answering=null}
    if(['SKIP_REPLY','PAUSE','HUMAN_TAKEOVER','AUDIO_ERROR'].includes(e.type))answering=null;
@@ -154,5 +156,8 @@ export function workbench(options){
  $('listenMode').addEventListener('change',update);
  live.connect({origin:()=>origin('panel'),gifts:gifts.receive,cancelGiftVoice:gifts.cancelVoice,onActive(){if(!live.capture()){gifts.end();history=null;answering=null;focus='';showRooms()}update()},
    match:scripts.match,execute:scripts.execute,yieldToViewer:scripts.yieldToViewer,selected(g){history=null;focus=g?.id||''}});
- return {update,event,incoming,ruleButton,active,appendReplies:scripts.appendReplies,storeScript:shelf.storeScript,tick(){cycles.update();if(!env.studio.audition)scripts.tick();lockSource()},dispose(){cycles.dispose();gifts.dispose();shelf.dispose();scripts.dispose()}}
+ return {update,event,incoming,ruleButton,active,appendReplies:scripts.appendReplies,storeScript:shelf.storeScript,selectFiles:shelf.selectFiles,
+   meters(v){cycles.tick();shots.update(v);shelf.meters(v)},
+   tick(){if(!env.studio.audition)scripts.tick();lockSource()},
+   dispose(){cycles.dispose();gifts.dispose();shelf.dispose();scripts.dispose()}}
 }

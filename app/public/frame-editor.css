@@ -80,6 +80,23 @@ body.console #visualInfo #quickLayout{white-space:nowrap;min-height:32px;flex:no
 .fe-slots div{display:flex;align-items:center;gap:4px}
 .fe-slots strong{flex:1;font-size:14px}
 .fe-slots button{padding:5px 8px;min-height:36px;font-size:13px}
+.fe-slots canvas{width:45px;height:32px;object-fit:contain;background:#080e18;border-radius:4px}
+.frameEdit .fe-pair{width:min(1240px,96vw);max-width:96vw;max-height:94dvh;padding:14px 18px 20px;border-radius:16px;border:1px solid var(--fe-line);background:#101924;color:var(--fe-text)}
+.fe-pair::backdrop{background:#050910dd}
+.fe-pair header,.fe-pair>div{display:flex;align-items:center;gap:14px}
+.fe-pair header strong{font-size:18px}
+.fe-pair header span{color:#aabbd0;font-size:13px}
+.fe-pair header button{margin-left:auto}
+.fe-pair figure{flex:1;min-width:0;margin:0}
+.fe-pair figcaption{padding:12px 0 8px;font-weight:600}
+.fe-pair figure+figure figcaption{color:var(--fe-tint)}
+.fe-pair canvas{display:block;width:100%;height:auto;max-height:70dvh;object-fit:contain;background:#080e18;border-radius:8px}
+@media(max-width:600px){
+ .fe-pair header span{display:none}
+ .fe-pair>div{display:block}
+ .fe-pair canvas{max-height:32dvh}
+ .fe-head .fe-info{display:none}
+}
 [data-frame-shortcuts][hidden]{display:none!important}
 [data-frame-shortcuts]{display:flex;gap:6px;min-width:0;align-items:center;flex:none;padding:4px 0}
 [data-frame-shortcuts]::before{content:"快切";font-size:13px;color:#9fb1c7}
@@ -87,3 +104,134 @@ body.console #visualInfo #quickLayout{white-space:nowrap;min-height:32px;flex:no
 [data-frame-shortcuts] button:hover{background:#19425d}
 [data-frame-shortcuts] button:active{background:#205f57}
 @media(pointer:coarse){[data-frame-shortcuts] button{min-height:40px}}
+
+dialog.frameEdit .fe-control,dialog.frameEdit .fe-detail>section{display:block}
+dialog.frameEdit .fe-stage{display:grid;gap:12px}
+body.console #roomAspect{display:flex;gap:2px;align-items:center;padding:2px;border-radius:9px;background:#0a151f;border:1px solid #304452;margin-left:auto}
+body.console #roomAspect[hidden]{display:none!important}
+body.console #roomAspect button{flex:none;font-size:13px;padding:4px 8px;border:0;min-height:26px;line-height:1.2;color:#aac6d9;background:transparent;border-radius:6px}
+body.console #roomAspect button[aria-pressed=true]{background:#234453;color:#abf5eb}
+body.console[data-mode=simple] #roomDock:not([hidden])~#visualInfo{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px}
+body.console[data-mode=simple] #roomDock:not([hidden])~#visualInfo #lookName{grid-column:1;grid-row:1}
+body.console[data-mode=simple] #roomDock:not([hidden])~#visualInfo #lookVoice{grid-column:1;grid-row:2;font-size:13px}
+body.console[data-mode=simple] #roomDock:not([hidden])~#visualInfo button{grid-row:1/3}
+/* Keep adjustment tools beside the layer being edited. The program surface has no controls. */
+.fe-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:128px;margin:12px 0;padding:4px;gap:3px;scrollbar-width:thin}
+.fe-list button{font-size:14px;min-height:34px;padding:6px 8px}
+.fe-list button:before{margin-right:7px}
+.fe-tabs,.fe-keys,.fe-compare,.fe-take{display:flex;align-items:center;gap:6px;margin:12px 0}
+.fe-tabs,.fe-keys{padding:4px;border-radius:10px;background:#09131e}
+.fe-tabs button,.fe-keys button,.fe-compare button{flex:1;padding:6px;font-size:14px}
+.fe-tabs button,.fe-keys button{background:transparent;color:#aec3db;border-color:transparent;min-height:34px;font-weight:600}
+.fe-tabs button[aria-pressed=true]{border-color:#314c60;background:#23394c;color:#fff}
+.fe-keys button{font-size:13px}
+.fe-looks{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
+.fe-looks button{display:flex;align-items:center;justify-content:start;gap:8px;font-size:13px;padding:5px 7px;color:#ebf6ff}
+.fe-looks i{display:block;width:23px;height:23px;border-radius:6px;box-shadow:inset 0 0 0 1px #fff3}
+.fe-light-0{background:linear-gradient(135deg,#ddd,#777)}
+.fe-light-1{background:linear-gradient(135deg,#b8f5ee,#3588be)}
+.fe-light-2{background:linear-gradient(135deg,#ffe5a7,#c36639)}
+.fe-light-3{background:linear-gradient(135deg,#82bcef,#162658)}
+.fe-light-4{background:linear-gradient(135deg,#ffe9dd,#c590af)}
+.fe-light-5{background:linear-gradient(135deg,#eea466,#156578 78%)}
+.fe-take{justify-content:space-between}
+.fe-take button{padding:6px 12px;font-size:14px}
+.fe-detail [data-ui=warmth]{accent-color:#f7c286}
+.fe-help{font-size:13px;color:#aac4d9;line-height:1.65;margin:12px 0;background:#0b1520;border:1px solid #283d50;padding:10px 12px;border-radius:9px}
+.fe-detail [data-ui=tones] label,.fe-detail [data-ui=cuts] label{margin:4px 0}
+#roomDock[hidden]{display:none!important}
+body.console #roomDock:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex:none;gap:8px;padding:4px 1px;font-size:13px;color:#b7d2dc;line-height:1.4}
+#roomDock{position:relative}
+body.console #roomCurrent{
+ display:flex;min-width:0;align-items:center;gap:6px;font-size:13px;white-space:nowrap;
+ color:#b7d2dc;background:transparent;border:1px solid transparent;line-height:1.4;
+ padding:3px 5px;min-height:30px;opacity:1
+}
+body.console #roomCurrent:disabled{cursor:default}
+body.console #roomCurrent:is(:enabled:hover,[aria-expanded=true]){background:#1b313c;border-color:#315966}
+#roomCurrent::before{flex:none}
+#roomLabel{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#motionLabel{font-weight:600;color:#86e2d0}
+#motionLabel::after{content:"";display:inline-block;border-right:1.5px solid;border-bottom:1.5px solid;width:6px;height:6px;transform:rotate(-135deg);margin:0 2px 0 7px}
+[aria-expanded=true] #motionLabel::after{transform:rotate(45deg);margin-bottom:3px}
+body.console #roomMotion:not([hidden]){
+ position:absolute;left:0;bottom:calc(100% + 6px);width:min(356px,100%);z-index:12;
+ background:#101e2b;border:1px solid #3c5868;border-radius:13px;box-shadow:0 12px 40px #020b16b3;
+ padding:12px 15px 11px;max-height:min(320px,68vh);overflow:auto
+}
+body.console #roomMotion>div,body.console #roomMotion label{display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:15px;color:#e8f6ff}
+body.console #roomMotion label{padding:10px 0;margin:0;line-height:1.4;cursor:pointer;border-bottom:1px solid #263c4c}
+#roomMotion small{display:block;margin:4px 0 0;padding:0;border:0;color:#abc1d0;font-size:12px;line-height:1.55;font-weight:400;white-space:normal}
+body.console #roomMotion input{padding:0;min-height:0;border:0}
+body.console #roomMotion #closeMotion{font-size:13px;padding:3px 7px;min-height:28px}
+body.console #roomMotion label[hidden]{display:none}
+body.console #sceneBehind{margin:0 auto 0 0;font-size:13px;font-weight:600;padding:3px 7px;min-height:28px;background:#183541;border:1px solid #305d67;color:#a0eee0}
+body.console #roomMotion>div{flex-wrap:wrap;gap:6px}
+body.console #roomMotion label{padding:8px 0}
+body.console #sceneBehind:disabled{opacity:.65}
+.motionReadout{margin-top:9px}
+#motionNow{font-size:13px;color:#7de4cc;line-height:1.5;margin:0;white-space:normal}
+#mouthMeter{flex:0 0 46px;width:46px;height:10px;appearance:none;mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px)}
+#mouthMeter::-webkit-meter-bar{background:#2c4657;border:0;border-radius:2px;height:10px}
+#mouthMeter::-webkit-meter-optimum-value{background:#68dfc3}
+@container night-studio (min-width:341px) and (max-width:427px){
+ #roomCurrent:enabled #roomLabel{display:none}
+}
+#roomCurrent::before{content:"";display:inline-block;width:7px;height:7px;background:#6cdbc1;border-radius:2px;margin:0 7px 2px 0}
+body.console #roomToggle{background:#142d38;border:1px solid #325664;color:#95ebdc;line-height:1.2;font-size:13px;padding:5px 10px;min-height:30px;border-radius:8px;white-space:nowrap;flex:none}
+body.console #roomToggle:hover:not(:disabled){border-color:#70c7bf;color:#d3fff6}
+@media(min-width:781px) and (min-height:571px){
+ dialog.frameEdit{width:min(1160px,96vw);height:min(790px,95dvh)}
+ .fe-grid{grid-template-columns:minmax(0,1fr) 362px}
+}
+@media(max-height:758px){
+ .fe-control{padding:10px 13px}.fe-list{margin:7px 0;max-height:112px}
+ .fe-detail .fe-row button,.fe-list button{min-height:29px;padding-top:5px;padding-bottom:5px}
+ .fe-tabs,.fe-keys,.fe-compare,.fe-looks,.fe-take{margin:8px 0}
+ .fe-detail label{min-height:31px;margin:4px 0}
+ .fe-head{padding-block:10px}
+}
+@media(max-width:680px) and (orientation:portrait){
+ dialog.frameEdit .fe-control{display:flex}
+ .fe-list{margin:0;padding:0 0 3px;gap:6px}.fe-list button{min-height:38px;padding-inline:10px}
+ .fe-tabs,.fe-keys,.fe-looks,.fe-compare{margin:8px 0}
+ .fe-head>div{min-width:0}.fe-head strong{white-space:nowrap}
+ .fe-detail .fe-tabs button,.fe-keys button,.fe-compare button{min-height:38px}
+}
+@media(max-width:362px){
+ .fe-looks button{gap:5px;padding-inline:5px}
+ .fe-tools{gap:3px}.fe-tools button{padding-inline:5px;font-size:13px}
+ .fe-head button{padding-inline:6px}
+}
+
+body.console[data-mode=pro] .desk>.preview:has(#roomDock:not([hidden])){display:flex;flex-direction:column;gap:4px}
+body.console[data-mode=pro] .preview:has(#roomDock:not([hidden])) #programWindow{height:auto;flex:1;min-height:0}
+body.console[data-mode=pro] #roomDock #roomAspect{display:none}
+body.console[data-mode=pro] #roomDock:not([hidden]){padding-block:1px}
+body.console[data-mode=simple] .desk>.preview:has(#roomDock:not([hidden])){gap:clamp(7px,1.1vh,12px)}
+body.console[data-mode=live] #roomDock:not([hidden]){padding:0}
+@media(max-width:1240px){
+ body.console:is([data-mode=simple],[data-mode=live]) #roomDock:not([hidden]){gap:5px}
+ body.console:is([data-mode=simple],[data-mode=live]) #roomAspect button,body.console #roomToggle{padding-inline:6px}
+}
+
+body.console:not([data-mode=pro]) .desk>.preview:has(#roomDock:not([hidden])){container-name:night-studio;container-type:inline-size}
+body.console #roomAspect{flex:none}
+body.console[data-mode=live] #roomDock:not([hidden])~#visualInfo{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:3px 12px}
+body.console[data-mode=live] #roomDock:not([hidden])~#visualInfo #lookName{grid-column:1;grid-row:1;font-size:15px}
+body.console[data-mode=live] #roomDock:not([hidden])~#visualInfo #lookVoice{grid-column:1;grid-row:2;font-size:13px}
+body.console[data-mode=live] #roomDock:not([hidden])~#visualInfo button{grid-row:1/3}
+@media(min-width:1080px){
+ body.console[data-mode=live]:not([data-drawer],[data-studio]) main.desk:has(#roomDock:not([hidden])):has(#preview[data-layout=landscape]){grid-template-columns:minmax(288px,1.31fr) minmax(456px,1.68fr) minmax(280px,1fr)}
+}
+@container night-studio (max-width:340px){
+ body.console #roomDock:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+ body.console #roomAspect{grid-area:2/1/3/-1;width:100%}
+ body.console #roomAspect button{flex:1}
+}
+@container night-studio (max-width:285px){
+ body.console:is([data-mode=live],[data-mode=simple]) #roomDock:not([hidden])~#visualInfo{grid-template-columns:1fr 1fr;gap:2px 8px}
+ body.console:is([data-mode=live],[data-mode=simple]) #roomDock:not([hidden])~#visualInfo #lookVoice{grid-area:1/2/2/3;text-align:right}
+ body.console:is([data-mode=live],[data-mode=simple]) #roomDock:not([hidden])~#visualInfo button{grid-row:2}
+ body.console[data-mode=live] #visualTools{gap:4px;flex-wrap:wrap}
+}

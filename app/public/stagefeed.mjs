@@ -1,10 +1,13 @@
+import {roomDefaults} from './room-picture.mjs';
+import {roomLayers,roomMotion,followsVoice,presenterRoom} from './room-motion.mjs';
+import {separationIssue,separationReady} from './picture.mjs';
 import {basicLayers,compose,loadFrame,saveFrame,matchMode,orientation} from './framing.mjs';
 import {editFrame,frameShortcuts} from './frame-editor.mjs';
 import {backdropImage,scenery,drawLights,wideArt,activeLights} from './stills.mjs';
 import {programView} from './film.mjs';
 import {drawLips} from './mouth.mjs';
 import {stamp,paint,frameWords} from './portrait.mjs';
-import {movieFrame,waitMovie} from './movies.mjs';
+import {movieFrame,movieFailed,waitMovie} from './movies.mjs';
 const W=720,H=1280,MAX_MEMORY=96*1024*1024;
 const color=(v,d)=>/^#[\da-f]{6}$/i.test(v)?v:d;
 function newCanvas(){
@@ -116,7 +119,7 @@ function wideFrame(root,v,video){
 }
 function drawBackdrop(c,v,w,h){
  c.fillStyle='#0c1621';c.fillRect(0,0,w,h);
- const art=backdropImage(v.scene.id);
+ const art=backdropImage(v.scene.id,orientation(w,h));
  if(!art)return;
  const vw=art.videoWidth||art.naturalWidth,vh=art.videoHeight||art.naturalHeight;
  const scale=Math.max(w/vw,h/vh),width=vw*scale,height=vh*scale;
@@ -149,23 +152,27 @@ function illustrated(v,root){
 }
 function stageSources(v,root,cache,layout=root.dataset.layout){
  const film=!!root.dataset.film,art=visual(root,v.actor);
+ const performer=!film&&cache.performer?.ready?cache.performer:null;
  const supplied=scenery(v.scene)||v.scene.style==='none';
  const {mark,caption}=frameWords({...v,overlay:'both'});
  const graphic=(paint)=>({width:W,height:H,paint(c,w,h){c.scale(w/W,h/H);paint(c)}});
- let back=film?art:backdropImage(v.scene.id),host=film?null:art;
+ let back=film?art:backdropImage(v.scene.id,layout),host=film?null:art;
  if(!film&&!supplied){
    back=graphic(c=>{
      const bg=c.createLinearGradient(0,0,W,H);
      bg.addColorStop(0,color(v.scene.sky,'#242344'));bg.addColorStop(.6,color(v.scene.sky2,'#676488'));bg.addColorStop(1,'#141629');
      c.fillStyle=bg;c.fillRect(0,0,W,H);
-     if(illustrated(v,root))drawReader(c,v,readerLayers(root,v,cache),layout==='landscape'?'wide':'set')
+     if(!performer&&illustrated(v,root))drawReader(c,v,readerLayers(root,v,cache),layout==='landscape'?'wide':'set')
    });
    if(layout==='landscape'){back.width=H;back.height=W}
  }
- if(!film&&!v.actor.movie&&!v.actor.photo&&v.actor.id!=='nd-backdrop'){
+ if(performer)host=performer.canvas;
+ else if(!film&&!v.actor.movie&&!v.actor.photo&&v.actor.id!=='nd-backdrop'){
    host=graphic(c=>v.actor.id==='lili'?portraitCard(c,v,root):drawReader(c,v,readerLayers(root,v,cache),'cast'))
  }
- return {back,host,glow:film?null:activeLights(root),zoom:v.actor.movie?v.actor.zoom:1,tag:mark,sub:caption}
+ const effects=film?undefined:roomLayers(v,layout,host,cache.sound);
+ const relight=performer?(c,rect,strength)=>performer.relight(c,rect,strength,v.scene.id):null;
+ return {back,host,effects,relight,glow:film?null:activeLights(root),zoom:!performer&&v.actor.movie?v.actor.zoom:1,tag:performer?'AI 合成':mark,sub:caption}
 }
 function paintFrame(c,v,root,cache){
  if(root.dataset.film||v.actor.movie||v.actor.photo)return renderVisual(c,v,visual(root,v.actor),root,!!root.dataset.film);
@@ -191,14 +198,24 @@ function paintFrame(c,v,root,cache){
 export class StageFeed{
  constructor({radio,sound,preview,notify,update}){
   Object.assign(this,{radio,sound,preview,notify,update});
-  this.live=null;this.window=null;this.rec=null;this.cache={};this.download='';this.frames=0;this.fps=0;this.last=0;this.writes=Promise.resolve();
+  this.live=null;this.window=null;this.rec=null;this.cache={sound};this.download='';this.frames=0;this.fps=0;this.last=0;this.writes=Promise.resolve();
   this.canvas=newCanvas();this.c=this.canvas.getContext('2d',{alpha:false});this.note='尚未录制';
   window.takeProgram=child=>this.lease(child)
  }
- async loadLayouts(){
+ async loadLayouts(localScene){
   this.profiles={};this.defaults=basicLayers();
+  this.localScene=localScene;
   for(const layout of ['portrait','landscape']){
-    try{this.profiles[layout]=await loadFrame(layout)}
+    try{
+      this.profiles[layout]=await loadFrame(layout);
+      this.profiles['performer/'+layout]=await loadFrame('performer/'+layout);
+      if(localScene){
+        const key=this.roomKey(layout);
+        this.profiles[key]=await loadFrame(key)||roomDefaults(layout);
+        const custom=this.roomKey(layout,true);
+        this.profiles[custom]=await loadFrame(custom)||roomDefaults(layout,false)
+      }
+    }
     catch(e){this.notify('未读取'+(layout==='landscape'?'横':'竖')+'屏布局。'+e.message)}
   }
   try{
@@ -208,10 +225,35 @@ export class StageFeed{
     })
   }catch(e){this.notify('未能加载布局快切。'+e.message)}
  }
- async applyFrame(layout,items,mode){
+ roomKey(layout,custom=false){return (custom?'presenter/':'set/')+this.localScene.id+'/'+layout}
+ get performer(){return !this.preview.dataset.film&&this.cache.performer?.ready?this.cache.performer:null}
+ get marked(){return !!this.performer||['both','mark'].includes(this.radio.overlay)}
+ setPerformer(engine){
+  if(engine){
+   for(const layout of ['portrait','landscape']){
+    const key='performer/'+layout;
+    // A paired character can have a 1.64× zoom and a custom anchor. Fit the new video
+    // independently, keeping the current decals, backdrop and text positions.
+    const original=this.profiles[this.layoutKey(layout)]||this.defaults;
+    this.profiles[key]??=original.map(l=>l.kind==='host'?{...l,x:.5,y:null,scale:1,hidden:false,alpha:1,tone:undefined}:{...l})
+   }
+  }
+  this.cache.performer=engine;
+  this.previewSides(programView(this.radio));
+  if(this.live)this.draw()
+ }
+ layoutKey(layout){
+  if(this.performer)return 'performer/'+layout;
+  const {actor,scene}=this.radio;
+  return presenterRoom(actor,scene)?this.roomKey(layout,scene!==this.localScene):layout
+ }
+ async applyFrame(layout,items,mode,key=this.layoutKey(layout)){
   if(layout!==this.preview.dataset.layout)throw Error('画幅已切换，请重新打开布局。');
-  await saveFrame(layout,items);
-  this.profiles[layout]=items;
+  if(key!==this.layoutKey(layout))throw Error('主景已切换，请重新打开布局。');
+  const stored=key===layout?items:(items||basicLayers());
+  await saveFrame(key,stored);
+  this.profiles[key]=stored;
+  this.shots?.manual();
   this.radio.overlayByLayout[layout]=mode;
   if(layout!==this.preview.dataset.layout)return;
   const field=document.getElementById('frameText');field.value=mode;field.onchange();
@@ -219,26 +261,93 @@ export class StageFeed{
  }
  editLayout(){
   const layout=this.preview.dataset.layout;
-  editFrame({layout,items:this.profiles[layout],mode:this.radio.overlay,shortcuts:this.shortcuts,
+  const key=this.layoutKey(layout),{actor,scene}=this.radio;
+  const check=()=>{
+    if(layout!==this.preview.dataset.layout||actor!==this.radio.actor||scene!==this.radio.scene)
+      throw Error('画幅、主景或角色已切换，请重新打开布局。')
+  };
+  editFrame({layout,items:this.profiles[key],mode:this.radio.overlay,shortcuts:this.shortcuts,
+    defaults:this.performer?basicLayers:key!==layout?()=>roomDefaults(layout,key===this.roomKey(layout)):null,
     source:()=>stageSources(programView(this.radio),this.preview,this.cache),
+    compare:(onAir,candidate,layers)=>{
+      check();
+      const v=programView(this.radio),sources=stageSources(v,this.preview,this.cache,layout);
+      if(!this.composite(onAir,v,layout))paintFrame(onAir,v,this.preview,this.cache);
+      compose(candidate,layers,sources)
+    },
     apply:async(items,mode)=>{
-      await this.applyFrame(layout,items,mode);
+      check();
+      await this.applyFrame(layout,items,mode,key);
       this.notify((layout==='landscape'?'横屏':'竖屏')+'布局已在本机保存。')
     }
   })
  }
+ materialSize(){
+  const root=this.preview;
+  const source=root.dataset.film?visual(root,this.radio.actor):backdropImage(this.radio.snapshot().scene.id,root.dataset.layout);
+  const w=source?.videoWidth||source?.naturalWidth,h=source?.videoHeight||source?.naturalHeight;
+  return w&&h?w+'×'+h:source?'读取中':'无独立素材'
+ }
+ pictureStatus(){
+   const layout=this.preview.dataset.layout;
+   const items=this.currentFrame(layout);
+   const host=items?.find(l=>l.kind==='host');
+   const film=!!this.preview.dataset.film;
+   const performer=this.performer;
+   const visible=l=>!l.hidden&&l.alpha>0&&(l.kind!=='host'||!film&&(performer||this.radio.actor.id!=='nd-backdrop'));
+   const active=items.filter(visible),onAir=host&&visible(host);
+   const actor=this.radio.actor;
+   const source=onAir?performer?.canvas||visual(this.preview,actor):null;
+   const toned=active.filter(l=>l.tone).length;
+   const keyed=active.some(l=>l.cut?.mode==='key');
+   const person=active.some(l=>l.cut?.mode==='person');
+   const lost=onAir&&!performer&&actor.movie&&movieFailed(this.preview,actor.id);
+   const still=active.some(l=>l.kind==='back')&&this.preview.querySelector('.motionBackdrop')?.error;
+   const scene=this.radio.temporaryScene||this.radio.cycleScene||this.radio.scene,fx=film?null:roomMotion(scene);
+   const pair=presenterRoom(actor,this.radio.scene),face=!performer&&roomMotion(pair);
+   const tracking=!film&&this.cache.performer&&!performer?this.cache.performer.message+'，显示原角色':'';
+   const issue=tracking||(lost?'角色动作视频无法播放':still?'动态背景播放失败，正在显示封面':person?separationIssue(source):onAir&&face?.active?face.issue||'':'');
+   const aspect=layout==='landscape'?'横屏 16∶9':'竖屏 9∶16';
+   const main=film?'原片':!onAir?'纯景':performer?performer.label:this.radio.actor.movie?'动作视频':this.radio.actor.photo?'图片角色':'插画角色';
+   const tone=toned?'调色 '+toned+' 层':'原色';
+   const cut=[keyed?'色键':'',person?'本机人像':''].filter(Boolean).join(' + ')||'未启用';
+   const silentWelcome=this.radio.reply?.welcome&&(this.radio.muted||!this.sound.lanes.reply.gain.value);
+   const timed=!!(this.radio.reply?.welcome&&!silentWelcome&&source?.dataset.timed==='true'&&!issue&&(!person||separationReady(source)));
+   const voice=onAir&&face&&followsVoice(pair,source);
+   const visibleBack=active.some(l=>l.kind==='back');
+   const dynamic=fx?.light&&layout==='landscape'&&visibleBack;
+   const background=film?'原片播放':!visibleBack?'背景已隐藏':!fx?(scene.kind==='scene-video'?'视频背景':'图片背景'):
+     layout==='portrait'?'竖屏原片':dynamic?'窗景动态':'窗景静止';
+   const motion=performer?main:silentWelcome&&voice?'欢迎静音 · 闭口':timed?'录音配套欢迎':voice?(source.dataset.slot==='story'?'讲述':'回应')+' · 随声口型':onAir&&actor.movie?({welcome:'通用欢迎',idle:'待机',reply:'回应',story:'讲述'})[source?.dataset.slot]||'等待动作':main;
+   // Store only parameter values and layer categories. Layer names can contain personal filenames.
+   const tuning=active.filter(l=>l.tone||l.cut).map(l=>{
+     const name=l.kind==='host'?'主持人':l.kind==='back'?'背景':'贴图';
+     const k=l.cut;
+     const mask=k?.mode==='key'?'色键 '+[k.color,k.range,k.soft,k.spill].join('/'):k?'人像 '+[k.level,k.soft].join('/'):'';
+     return [name,l.tone?.join('/'),mask].filter(Boolean).join(' ')
+   }).join(' · ');
+   return {summary:[aspect,main,tone,...(dynamic?['动态窗景']:[]),...(keyed||person?[cut]:[])].join(' · '),aspect,tone,timed,motion,tuning,scenery:background,opening:performer?performer.opening:voice?face.level:undefined,
+     cut:person&&!separationReady(source)?issue||'正在识别':cut,issue}
+ }
  useLayers(v,layout){
-   return !!this.profiles?.[layout]||layout==='landscape'&&illustrated(v,this.preview)
+   return !!v.scene.pairedHost||!!this.profiles?.[this.layoutKey(layout)]||layout==='landscape'&&illustrated(v,this.preview)||!!this.shots?.useLayers(layout)
+ }
+ currentFrame(layout){
+   const saved=this.profiles?.[this.layoutKey(layout)]||this.defaults;
+   return this.shots?.layers(saved,layout)||saved
  }
  composite(c,v,layout){
    if(!this.useLayers(v,layout))return false;
-   const saved=this.profiles?.[layout]||this.defaults;
-   const mode=this.preview.dataset.layout===layout?v.overlay:this.radio.overlayByLayout[layout];
+   const saved=this.currentFrame(layout);
+   let mode=this.preview.dataset.layout===layout?v.overlay:this.radio.overlayByLayout[layout];
+   if(this.performer)mode=mode==='caption'||mode==='both'?'both':'mark';
+   v.hostScene=this.radio.scene;
    compose(c,matchMode(saved,mode),stageSources(v,this.preview,this.cache,layout));
    return true
  }
  // Match the native window's side fill without decoding the video a second time.
  previewSides(v){
+  this.shots?.tick(v,this.performer?.canvas||visual(this.preview,v.actor));
   const layout=this.preview.dataset.layout,custom=this.useLayers(v,layout);
   this.shortcuts?.show(layout);
   if(custom&&!this.surface){
@@ -272,6 +381,7 @@ export class StageFeed{
   paint(this.preview,v);
   if(v.film?.error)throw Error('原声故事视频无法加载，请检查原片或重新导入。');
   if(v.film)return v.film.readyState>=2;
+  if(this.performer)return true;
   if(v.actor.id==='nd-backdrop'&&(scenery(v.scene)||v.scene.style==='none'))return true;
   if(v.actor.movie)return await waitMovie(this.preview,v.actor.id);
   const images=v.actor.photo?[this.preview.querySelector('.stillVisual')]:v.actor.id==='lili'?[this.preview.querySelector('.liliPortrait img')]:
@@ -301,9 +411,9 @@ export class StageFeed{
  }
  draw(){
   const now=performance.now(),v=this.radio.snapshot();
-  if(!this.preview.dataset.film&&v.actor.movie&&this.lastMovie===v.actor.id&&!movieFrame(this.preview,v.actor.id)&&this.preview.querySelector('video.movieVisual'))return;
+  if(!this.performer&&!this.preview.dataset.film&&v.actor.movie&&this.lastMovie===v.actor.id&&!movieFrame(this.preview,v.actor.id)&&this.preview.querySelector('video.movieVisual'))return;
   if(!this.composite(this.c,v,orientation(this.canvas.width,this.canvas.height)))paintFrame(this.c,v,this.preview,this.cache);
-  this.lastMovie=v.actor.movie?v.actor.id:null;
+  this.lastMovie=!this.performer&&v.actor.movie?v.actor.id:null;
   this.frames++;if(now-this.last>=1000){this.fps=Math.round(1000*this.frames/(now-this.last));this.last=now;this.frames=0;this.update()}
   if(this.window?.closed){this.window=null;this.sound.mix.setRoute(false);this.cleanup()}
  }
@@ -320,7 +430,7 @@ export class StageFeed{
   this.timer=setInterval(()=>this.draw(),1000/30)
  }
  cleanup(){
-  if(this.window&&!this.window.closed||this.rec||this.bridgeActive||this.audition)return;
+  if(this.window&&!this.window.closed||this.rec||this.bridgeActive||this.virtualCamera||this.audition)return;
   clearInterval(this.timer);this.live?.getTracks().forEach(t=>t.stop());this.live=null;this.sound.mix.setRoute(false);this.update()
  }
  open(){
@@ -344,7 +454,10 @@ export class StageFeed{
  async begin(disk){
   if(this.rec||this.finalizing)throw Error('正在录制或收尾');
   if(!window.MediaRecorder)throw Error('浏览器未提供原生录制，请用新版 Chrome 或 Edge');
-  const mime=['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  // At the same recording budget, VP9 preserves fine facial features on keyframes.
+  const codecs=['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus'];
+  if(roomMotion(presenterRoom(this.radio.actor,this.radio.scene))?.talk)codecs.reverse();
+  const mime=[...codecs,'video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
   if(!mime)throw Error('当前浏览器不支持 WebM 音画录制');
   let file=null;
   if(disk){

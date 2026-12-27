@@ -12,8 +12,9 @@ body.console[data-mode=live]{--outer05:clamp(16px,1.7vw,40px);--gap05:clamp(12px
 body.console:is([data-mode=simple],[data-mode=live]) #topBar,
 body.console[data-mode=live] #humanNotice,
 body.console:is([data-mode=simple],[data-mode=live]) .desk>:is(#mediaDesk,#characterDesk,.master,#answerDesk,#scriptDesk),
-body.console:is([data-mode=simple],[data-mode=live]) .work>:is(#toolsBar,#serviceCard,#wizard),
-body.console:is([data-mode=simple],[data-mode=live]) #programWindow>:not(.matArea),
+body.console:is([data-mode=simple],[data-mode=live]) .work>#toolsBar,
+body.console:is([data-mode=simple],[data-mode=live]):not([data-drawer=services]) .work>:is(#serviceCard,#wizard),
+body.console:is([data-mode=simple],[data-mode=live]) #programWindow>:not(.matArea,#cueDeck),
 body.console:is([data-mode=simple],[data-mode=live]):not([data-drawer=chat]) #liveDesk,
 body.console:is([data-mode=simple],[data-mode=live]):not([data-drawer]) .work{display:none!important}
 body:is([data-mode=simple],[data-mode=live]) #deskHead{position:fixed;top:65px;left:var(--outer05);right:var(--outer05);z-index:16}
@@ -53,8 +54,9 @@ body.console:is([data-mode=simple],[data-mode=live]) .desk>:is(.sheet05,.preview
   border:1px solid var(--b05);border-radius:13px;background:var(--n05);box-shadow:none
 }
 body.console[data-mode=live] .desk>:is(.preview,#airMessages){padding:clamp(12px,1.15vw,20px);gap:10px}
-body.console:is([data-mode=simple],[data-mode=live]) #programWindow{display:flex;flex:1;min-height:0}
-body.console:is([data-mode=simple],[data-mode=live]) .matArea{width:100%;height:auto;flex:1;border-radius:9px;background:#0b111a}
+body.console:is([data-mode=simple],[data-mode=live]) .desk>.preview{overflow-y:auto;scrollbar-width:thin}
+body.console:is([data-mode=simple],[data-mode=live]) #programWindow{display:flex;flex-direction:column;flex:1 0 auto;gap:6px;width:100%;height:auto;align-self:stretch}
+body.console:is([data-mode=simple],[data-mode=live]) .matArea{width:100%;height:auto;flex:1;min-height:118px;border-radius:9px;background:#0b111a}
 body.console:is([data-mode=simple],[data-mode=live]) .matArea .portrait{border-radius:0;outline:0}
 body.console:is([data-mode=simple],[data-mode=live]) .matArea #previewProblem{font-size:15px}
 body.console #visualInfo,body.console #visualTools{justify-content:space-between;line-height:1.4}
@@ -153,11 +155,11 @@ body.console .numbers05,.checks05{display:grid;grid-template-columns:repeat(4,mi
 #engineNote,#paceLabel{color:var(--t05);font-size:13px}
 #engineNote:empty,#panelHints:empty{display:none}
 #interactionDialog .checks05{grid-template-columns:1fr 1fr;gap:12px}
-#interactionDialog input[role=switch]{width:40px;height:23px;appearance:none;border-radius:24px;background:#3b4b5e;cursor:pointer;position:relative;flex:none;margin:0}
-#interactionDialog input[role=switch]::before{content:"";display:block;position:absolute;width:17px;height:17px;left:3px;top:3px;border-radius:50%;background:#d6dfed}
-#interactionDialog input[role=switch]:checked{background:var(--mint05)}
-#interactionDialog input[role=switch]:checked::before{left:20px;background:#0e2634}
-#interactionDialog input[role=switch]:disabled{opacity:.48}
+:is(#interactionDialog,#roomMotion) input[role=switch]{width:40px;height:23px;appearance:none;border-radius:24px;background:#3b4b5e;cursor:pointer;position:relative;flex:none;margin:0}
+:is(#interactionDialog,#roomMotion) input[role=switch]::before{content:"";display:block;position:absolute;width:17px;height:17px;left:3px;top:3px;border-radius:50%;background:#d6dfed}
+:is(#interactionDialog,#roomMotion) input[role=switch]:checked{background:var(--mint05)}
+:is(#interactionDialog,#roomMotion) input[role=switch]:checked::before{left:20px;background:#0e2634}
+:is(#interactionDialog,#roomMotion) input[role=switch]:disabled{opacity:.48}
 #interactionDialog .inline05{display:grid;grid-template-columns:auto 1fr}
 .modelPanel{padding:16px;display:grid;gap:10px;background:#0b121b;border-radius:10px}
 #interactionDialog .quietText{font-size:15px}
@@ -174,7 +176,7 @@ body.console .numbers05,.checks05{display:grid;grid-template-columns:repeat(4,mi
 body.console #drawerHead #drawerStop{margin-right:9px;background:#692431;border-color:#c44861;color:#ffecec}
 @media(min-width:1200px){body.console[data-mode=live] #drawerStop{display:none}}
 body.console:is([data-mode=live],[data-mode=simple])[data-drawer] .work{display:contents}
-body.console:is([data-mode=live],[data-mode=simple])[data-drawer] .work>:not([data-page]){display:none!important}
+body.console:is([data-mode=live],[data-mode=simple])[data-drawer] .work>:not([data-page],#serviceCard,#wizard){display:none!important}
 @media(min-width:1200px) and (min-height:551px){
  body.console:is([data-mode=live],[data-mode=simple])[data-drawer]{padding-right:var(--rail);--gap05:10px;--outer05:12px;--pad05:13px}
  body.console[data-mode=live][data-drawer] main.desk{grid-template-columns:minmax(180px,1fr) minmax(278px,1.8fr) minmax(205px,1.12fr)}
@@ -189,7 +191,8 @@ body.console:is([data-mode=live],[data-mode=simple])[data-drawer] .work>:not([da
  body.console[data-mode=live][data-drawer] .spread{flex-wrap:wrap;gap:5px}
  body.console[data-mode=live][data-drawer] :is(#visualTools,#visualInfo){flex-wrap:wrap;gap:5px}
 }
-body.console[data-drawer] .work>[data-page]:not([hidden]),body.console[data-drawer=chat] .desk #liveDesk{
+body.console[data-drawer] .work>[data-page]:not([hidden]),body.console[data-drawer=chat] .desk #liveDesk,
+body.console[data-drawer=services] .work>:is(#serviceCard,#wizard):not([hidden]){
  position:fixed;inset:64px 0 0 auto;z-index:41;background:#0f1722;box-shadow:-12px 25px 50px #0006;
  margin:0;padding:18px 20px 35px;overflow:auto;border-radius:0;border-left:1px solid #293748;
  width:var(--rail);max-width:none;max-height:none;overscroll-behavior:contain;box-sizing:border-box;grid-area:auto
@@ -230,11 +233,19 @@ body.console[data-mode=pro] #topBar .jump{padding-left:6px;gap:0}
   body.console[data-mode=live] #modeFooter button{padding:9px 14px}
   body.console[data-mode=live] #modeBar .status05 button:before{width:7px;height:7px}
 }
+@media(min-width:961px) and (max-width:1079px){
+  body.console[data-mode=live]:not([data-studio],[data-drawer]) main.desk{grid-template-columns:minmax(265px,1fr) minmax(0,1.48fr) minmax(250px,.98fr)}
+}
+@media(min-width:961px) and (max-height:760px){
+  body.console[data-mode=simple] #easyIntro{display:flex;align-items:center;gap:18px;padding-top:9px}
+  body.console[data-mode=simple] #easyIntro h1{font-size:20px;white-space:nowrap;margin:0}
+  body.console[data-mode=simple] #easyIntro p{font-size:14px;margin:0}
+  body.console:is([data-mode=simple],[data-mode=live]) .desk>.sheet05{overflow-y:auto;scrollbar-width:thin}
+}
 @media(min-width:961px) and (max-height:720px){
   body.console:is([data-mode=simple],[data-mode=live]){--pad05:14px;--gap05:10px}
   #easyIntro{padding-top:10px!important}#easyIntro h1{font-size:24px;margin-bottom:2px}
   #modeFooter,#modeBar{min-height:56px;padding-block:7px}
-  body.console[data-mode=simple] #programWindow{min-height:92px}
   #dropStory{padding:9px 8px}
   body.console:is([data-mode=simple],[data-mode=live]) .desk>:is(.sheet05,.preview){gap:9px}
   body.console #prepHealth button{min-height:40px}

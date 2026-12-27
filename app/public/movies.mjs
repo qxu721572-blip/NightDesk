@@ -1,4 +1,5 @@
 import {characters} from './packs.mjs';
+import {followPose,roomMotion,followsVoice,presenterRoom} from './room-motion.mjs';
 import {slots,mime,MAX_PREFIX,CHUNK,parseHeader,motionSlot,formatSize,resolveMotion,requestedMotion} from './rolepack.mjs';
 
 const $=id=>document.getElementById(id);
@@ -16,7 +17,7 @@ function player(){
 }
 function add(item,token){
  const {id,name,clips,size}=item,available=clips.map(c=>c.slot);
- catalog.set(id,{url:'/video/'+token+'/'+id+'/',available,size});
+ catalog.set(id,{url:'/video/'+token+'/'+id+'/',available,size,setSlots:item.setSlots,greetings:item.greetings});
  return {...characters[0],id,name,movie:true,builtin:!!item.builtin,version:2,author:'本机视频',license:item.builtin?'随包示例':'自行确认素材授权',
    persona:'安静讲故事，简短回应观众。'}
 }
@@ -33,8 +34,12 @@ export function playbackHint(root,v){
  if(v.film)return v.phase==='story'?'画面和声音来自原片 · 插话时切到角色':'原声故事视频 · 插话时用「'+v.actor.name+'」';
  if(!v.actor.movie)return '';
  const key=requestedMotion(v),available=movieActions(v.actor.id);
- const active=movieFrame(root,v.actor.id)?.dataset.slot;
+ const current=movieFrame(root,v.actor.id);
+ const active=current?.dataset.slot;
+ if(key==='welcome'&&v.greeting?.silent)return active==='idle'?'欢迎语已静音 · 待机':'欢迎语已静音 · 闭口';
+ if(key==='welcome'&&current?.dataset.timed==='true')return '欢迎 · 录音配套动作';
  if(!active)return '等待角色画面 · '+slots[key];
+ if(followsVoice(presenterRoom(v.actor,v.hostScene||v.scene),current))return '画面 · '+slots[key]+' · 随声口型';
  if(active!==resolveMotion(key,available))return '正在切换 · '+slots[active]+' → '+slots[key];
  if(active!==key)return '缺少「'+slots[key]+'」 · 当前用「'+slots[active]+'」';
  if(v.phase==='story'&&v.mode==='listen')return '陪听模式 · 当前用「待机」';
@@ -50,6 +55,10 @@ export function movieFrame(root,id){
  const state=surfaces.get(root);
  return state?.id===id&&state.current?.readyState>=2?state.current:null
 }
+export function movieFailed(root,id){
+ const state=surfaces.get(root);
+ return state?.id===id&&state.failed
+}
 export async function waitMovie(root,id){
  const s=surfaces.get(root);
  if(s?.id!==id)return false;
@@ -60,6 +69,22 @@ export async function waitMovie(root,id){
  // Keep the last displayed frame until a new frame is available.
  return !!movieFrame(root,id)
 }
+// The recording is the clock. Recover short decoder startup delays smoothly without
+// seeking on every redraw or changing anything on the program audio bus.
+function syncGreeting(video,{at,rate}){
+ if(video.seeking||video.ended||video.readyState<2)return;
+ const delta=at-video.currentTime;
+ if(Math.abs(delta)>.24){
+   video.currentTime=Math.min(at,video.duration);
+   video.playbackRate=rate;
+   return
+ }
+ // Resuming a muted take can cost several frames of decoding. Only the silent
+ // video catches up, then it settles back to the recording's playback rate.
+ const correction=Math.abs(delta)<.008?0:Math.max(-.15,Math.min(.35,delta*6));
+ const target=rate+correction;
+ if(Math.abs(video.playbackRate-target)>.004)video.playbackRate=target
+}
 export function paintMovie(root,v){
  const id=v.actor.id,row=catalog.get(id);
  let state=surfaces.get(root);
@@ -69,16 +94,31 @@ export function paintMovie(root,v){
    state={id,message};surfaces.set(root,state)
  }
  if(!row){state.message.textContent='请在主控查看视频画面';return}
- const slot=v.movieSlot||motionSlot(v,row.available),src=row.url+slot;
- if(state.src===src)return;
- state.src=src;stop(state.loading);state.resolve?.();
+ let slot=v.movieSlot||motionSlot(v,row.available);
+ const room=presenterRoom(v.actor,v.hostScene||v.scene);
+ const paired=room&&row.setSlots?.includes(slot);
+ // With a closed-mouth track, keep the silent gesture decoding through mute.
+ if(paired&&slot==='welcome'&&v.greeting?.silent&&!roomMotion(room)?.bitmap&&row.setSlots.includes('idle'))slot='idle';
+ // Only match an actual recording. Changing rotation order or reusing its caption cannot select a different take.
+ const timed=paired&&slot==='welcome'&&row.greetings?.[v.welcomeId];
+ // For a new greeting without a matched take, use the responsive gesture, not another greeting's lip track.
+ if(paired&&slot==='welcome'&&!timed&&row.setSlots.includes('reply')&&roomMotion(room)?.bitmap)slot='reply';
+ const src=row.url+(paired?'set-':'')+(timed||slot);
+ const greeting=timed?v.greeting:null;
+ if(state.src===src&&state.ticket===greeting?.ticket){
+   if(greeting&&state.current&&!state.loading)syncGreeting(state.current,greeting);
+   return
+ }
+ state.src=src;state.ticket=greeting?.ticket;state.failed=false;stop(state.loading);state.resolve?.();
  state.ready=new Promise(done=>{state.resolve=done});
  const next=player();state.loading=next;
+ if(paired)next.dataset.paired='true';
+ if(timed){next.dataset.timed='true';next.dataset.take=timed;next.loop=false;next.defaultPlaybackRate=greeting.rate}
  next.className='movieVisual';next.dataset.slot=slot;next.setAttribute('aria-label',slots[slot]+' · 预录视频');
  state.message.textContent='';
  const fault=()=>{
    if(surfaces.get(root)!==state||state.src!==src)return;
-   state.message.textContent=slots[slot]+'视频播放失败，请检查文件和编码。';
+   state.failed=true;state.message.textContent=slots[slot]+'视频播放失败，请检查文件和编码。';
    if(state.current!==next){stop(state.current);state.current?.remove()}
    stop(next);next.remove();state.current=state.loading=null;state.resolve()
  };
@@ -89,6 +129,8 @@ export function paintMovie(root,v){
    const old=state.current;state.current=next;state.loading=null;
    root.prepend(next);root.dataset.wide=String(next.videoWidth>next.videoHeight);state.message.textContent='';
    if(old){stop(old);old.remove()}
+   if(paired&&(slot==='story'||slot==='reply'||timed))followPose(next);
+   if(greeting)syncGreeting(next,greeting);
    next.play().catch(fault);state.resolve()
  };
  next.src=src

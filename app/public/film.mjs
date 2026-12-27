@@ -93,6 +93,12 @@ export class StoryFilms {
 // DOM media stays local. The heartbeat contains only the public story state.
 export function programView(radio){
  const v=radio.snapshot();
+ // A rotating backdrop or gift must not select a different take of the presenter.
+ v.hostScene=radio.scene;
+ if(v.welcome){
+   v.welcomeId=radio.reply.bankId||radio.reply.clip.key;
+   v.greeting={at:radio.position(),rate:radio.reply.clip.speed||1,ticket:radio.active.ticket,silent:v.muted||!radio.port.lanes.reply.gain.value}
+ }
  v.film=radio.actor.id==='nd-backdrop'?null:radio.port.films.view(radio);
  return v
 }

@@ -168,5 +168,5 @@ export function assistantPanel(env){
  toggle.disabled=false;toggle.onclick=()=>visible()?close():open();
  $('closeHelper').onclick=close;
  const observer=new ResizeObserver(update);observer.observe($('deskHead'));
- return {close,update,dispose(){observer.disconnect();service.clear()}}
+ return {close,update,async configure(){await open();if(visible())showSettings(true)},dispose(){observer.disconnect();service.clear()}}
 }

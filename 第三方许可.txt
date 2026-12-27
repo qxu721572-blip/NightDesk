@@ -7,6 +7,15 @@
 • Node.js 24.22.0　https://nodejs.org/
   运行时及其依赖的全部版权、许可与通知见 app/runtime/LICENSE.txt。
 
+• 本机人像组件（Windows 控制台包内「本机抠像」目录）
+  Google MediaPipe Tasks Vision 1.4.0，许可和通知见组件目录的 LICENSE 和 NOTICE。
+  https://www.npmjs.com/package/@mediapipe/tasks-vision/v/1.4.0
+  LiteRT Community 的人像分割和面部特征定位模型，均为 Apache-2.0，文件与上游校验值一致。
+  https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Square/blob/main/selfie_segmenter.tflite
+  https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/blob/main/face_landmarker.task
+  对应文件名、来源和校验值见「来源.txt」与「换脸与口型来源.txt」。
+  火山引擎账号、密钥及 FFmpeg 不随安装包分发。
+
 • Driver.js 1.14.0　https://github.com/kamranahmedse/driver.js
   新手引导组件。MIT，版权 Kamran Ahmed。原文见 app/public/vendor/driver-LICENSE.txt。
 
@@ -22,6 +31,15 @@
   System.Numerics.Vectors、System.Runtime.CompilerServices.Unsafe。
   各自的 LICENSE 和 ThirdPartyNotices 原文随 Windows 包保留在 app/reader/licenses。
 
+• 桌面配乐位于 app/public/music。渡口灯影、雾中脚步、转角汽水由 tools/render-beds.py 合成。
+  静夜琴声（Quiet Keys）由 WSOS Team 发布，采用 CC0 1.0。https://creativecommons.org/publicdomain/zero/1.0/
+  曲目页 https://wsos.app/music/quiet-keys
+  授权与循环信息 https://wsos.app/media/music/LICENSES.json
+  原件 https://wsos.app/media/music/quiet-keys.m4a
+  原件 SHA-256 cd97c59942b181f0b79fcdc5f20da0391d0a35e9f7a670b21a0809e69eeb1b71
+  制作时从 48 kHz 原件取第 24000 至 3223999 个采样（从 0 起算），降至 24 kHz，转为立体声 128 kbps MP3。
+  播放使用本地副本，无需联网。
+
 二　可选的本机文字模型组件
 
 • llama.cpp b13405　https://github.com/ggml-org/llama.cpp/releases/tag/b13405
@@ -32,8 +50,6 @@
   https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
   Apache License 2.0，许可见 本机模型/Qwen-2.5-LICENSE.txt。
   此目录独立于基础 ZIP，不含用户故事、弹幕或密钥。
-
-随包的三条背景音乐由项目配乐生成脚本合成，位于 app/public/music。制作脚本位于源码目录 tools/render-beds.py。
 
 三　单独授权
 

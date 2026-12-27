@@ -16,7 +16,8 @@ export function sessionChannel(){
    if(entries.length<1||entries.length>2)throw Error('invalid fields');
    const values={};
    for(const [field,blob] of entries){
-     if(!['text','voice'].includes(field)||(op==='voices'&&field!=='voice')||typeof blob!=='string'||!/^[A-Za-z0-9+/]{512}$/.test(blob))throw Error('invalid field');
+     const allowed=op==='face-submit'||op==='face-recover'?['media']:op==='voices'?['voice']:['text','voice'];
+     if(!allowed.includes(field)||typeof blob!=='string'||!/^[A-Za-z0-9+/]{512}$/.test(blob))throw Error('invalid field');
      const plain=privateDecrypt({key:privateKey,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256',
        oaepLabel:binding(operator,rev,op,data,field)},Buffer.from(blob,'base64'));
      try{

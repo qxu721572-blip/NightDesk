@@ -5,18 +5,29 @@ import {loadVoiceBank} from './voice-bank.mjs';
 import {formatFor} from './public/skill-plan.mjs';
 import {createListener} from './listener.mjs';
 import {createBridge} from './bridge.mjs';
+import {cloudStudio} from './face-cloud.mjs';
+import {captureDevices} from './devices.mjs';
 import {createAssist,PublicError} from './assist.mjs';
 import {roleLibrary} from './roles.mjs';
+import {localSet} from './local-set.mjs';
 import {CHUNK} from './public/rolepack.mjs';
 import {TEXT,isOnline,routeKeys} from './public/routes.mjs';
 import {sessionChannel,installedVault,dataFolder,windowsVault} from './session.mjs';
-import {readFileSync,statSync} from 'node:fs';
+import {readFileSync,statSync,existsSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {dirname,join,resolve} from 'node:path';
 import {randomBytes,randomInt,createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 
 const HERE=dirname(fileURLToPath(import.meta.url));
+const controlDesk=process.argv.includes('--control-desk');
+const auditionFile=join(HERE,'..','..','试播素材','最后一班船靠岸的时候.mp3');
+const faceDemoDir=join(HERE,'..','..','试播素材','换脸与口型');
+const faceDemo=new Map([
+ ['facePhoto',[join(faceDemoDir,'虚拟主持人·青禾.png'),'image/png']],
+ ['faceVideo',[join(faceDemoDir,'单人动作·仅限本机测试.mp4'),'video/mp4']]
+]);
 // Machine-local setup is deliberately omitted from the portable source archive.
 let original='';
 try{original=readFileSync(join(HERE,'sample-folder.local.txt'),'utf8').trim()}catch{}
@@ -51,7 +62,22 @@ function localClip(i){
   }catch{return null}
 }
 const pages=new Map([['/','index.html'],['/stage','stage.html'],['/remote','remote.html'],['/output','out.html']]);
-for(const file of ['framing.mjs','lights.mjs','frame-pack.mjs','frame-editor.mjs','frame-editor.css','fact-book.mjs','broadcast-log.mjs','insights.mjs','insights.css','knowledge.mjs','cue-desk.mjs','music.mjs','music/waterlight.mp3','music/lantern.mp3','music/sundown.mp3','skills.mjs','skill-plan.mjs','desk-tools.css','sound-desk.mjs','livemode.mjs','livemode.css','audition.mjs','air-panel.mjs','liveguide.mjs','vendor/driver.js.mjs','vendor/driver.css','assistant-actions.mjs','assistant-panel.mjs','assistant-commands.mjs','assistant-settings.mjs','assistant.css','workbench.css','workbench.mjs','shelf.mjs','scene-groups.mjs','scenes.mjs','scripts.mjs','stills.mjs','radio.css','stage.css','app.mjs','core.mjs','sound.mjs','film.mjs','packs.mjs','portrait.mjs','companion.mjs','storage.mjs','providers.mjs','director.mjs','studio.mjs','archive.mjs','stagefeed.mjs','mix.mjs','out.mjs','trial.mjs','operator.mjs','mouth.mjs','onboard.mjs','onboard.css','channels.mjs','rooms.mjs','routes.mjs','wizard.mjs','keys.mjs','alerts.mjs','interaction.mjs','crop.mjs','live.mjs','welcome.mjs','rolepack.mjs','movies.mjs']) pages.set('/'+file,file);
+const visionDir=join(HERE,'..','本机抠像');
+const visionFiles=new Map([
+ ['/cutout/vision_bundle.mjs','text/javascript; charset=utf-8'],
+ ['/cutout/vision_wasm_module_internal.js','text/javascript; charset=utf-8'],
+ ['/cutout/vision_wasm_module_internal.wasm','application/wasm'],
+ ['/cutout/selfie_segmenter.tflite','application/octet-stream']
+]);
+const hasVision=()=>[...visionFiles.keys()].every(path=>existsSync(join(visionDir,path.slice(8))));
+for(const file of ['picture.mjs','person-matte.mjs','mask-worker.mjs','room-picture.mjs','room-motion.mjs','voice-shapes.mjs','framing.mjs','lights.mjs','frame-pack.mjs','editor-effects.mjs','frame-editor.mjs','frame-editor.css','fact-book.mjs','broadcast-log.mjs','insights.mjs','insights.css','knowledge.mjs','cue-desk.mjs','music.mjs','music/waterlight.mp3','music/lantern.mp3','music/sundown.mp3','skills.mjs','skill-plan.mjs','desk-tools.css','sound-desk.mjs','livemode.mjs','livemode.css','audition.mjs','air-panel.mjs','liveguide.mjs','vendor/driver.js.mjs','vendor/driver.css','assistant-actions.mjs','assistant-panel.mjs','assistant-commands.mjs','assistant-settings.mjs','assistant.css','workbench.css','workbench.mjs','shelf.mjs','scene-groups.mjs','scenes.mjs','scripts.mjs','stills.mjs','radio.css','stage.css','app.mjs','core.mjs','sound.mjs','film.mjs','packs.mjs','portrait.mjs','companion.mjs','storage.mjs','providers.mjs','director.mjs','studio.mjs','archive.mjs','stagefeed.mjs','mix.mjs','out.mjs','trial.mjs','operator.mjs','mouth.mjs','onboard.mjs','onboard.css','channels.mjs','rooms.mjs','routes.mjs','wizard.mjs','keys.mjs','alerts.mjs','interaction.mjs','crop.mjs','live.mjs','welcome.mjs','rolepack.mjs','movies.mjs']) pages.set('/'+file,file);
+pages.set('/playout-meters.mjs','playout-meters.mjs');
+for(const file of ['virtual-devices.mjs','device-pcm.mjs','device-video.mjs'])pages.set('/'+file,file);
+for(const file of ['shots.css','shot-director.mjs','shot-plan.mjs']) pages.set('/'+file,file);
+pages.set('/studio-view.css','studio-view.css');
+for(const file of ['control-room.mjs','control-view.mjs','control-room.css'])pages.set('/'+file,file);
+for(const file of ['face-studio.mjs','face-studio.css','face-engine.mjs','face-worker.mjs','face-mesh.mjs','face-render.mjs','face-light.mjs','cloud-panel.mjs','cloud-check.mjs'])pages.set('/'+file,file);
+pages.set('/music/quiet-keys.mp3','music/quiet-keys.mp3');
 const type={'mp3':'audio/mpeg','html':'text/html; charset=utf-8','css':'text/css; charset=utf-8','mjs':'text/javascript; charset=utf-8'};
 const secret=()=>randomBytes(24).toString('base64url');
 const clean=(v,n=80)=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,'').slice(0,n):'';
@@ -82,15 +108,16 @@ function choices(src){
  }
  return out
 }
-export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({clock}),assistant=createAssist({clock,timeoutMs:45000}),art=silvermoon,promptKeys,desktop:device=createDesktop(),voiceBank,roleFolder,roleSample,attention=()=>{}}={}){
-  const movies=roleFolder?roleLibrary(roleFolder,roleSample):null;
+export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({clock}),assistant=createAssist({clock,timeoutMs:45000}),art=silvermoon,promptKeys,desktop:device=createDesktop(),voiceBank,roleFolder,roleSample,roomKit,cloud=controlDesk?cloudStudio(join(dataFolder(),'云端换脸')):null,attention=()=>{}}={}){
+  const movies=roleFolder?roleLibrary(roleFolder,roleSample,roomKit?.cast):null;
   const bridge=createBridge();
+  const virtual=captureDevices(HERE);
   let channel,format='story',program='';
   let owner='', operator='', last=0, frame=null, remote='', pin='', expires=0, tries=0, commands=[], serial=0, remoteLast=0, pending=null, menu=choices();
   const bank=voiceBank?.error?null:voiceBank;
   const desktop=createListener({device,ai,clock,bank,frame:()=>fresh()?{...frame,format,program}:null});
   function clearRemote(){remote='';pin='';expires=0;tries=0;commands=[];remoteLast=0}
-  function unclaim(){movies?.clear();desktop.dispose();bridge.interrupt('主控已离开');ai.reset();assistant.reset();menu=choices();owner='';operator='';frame=null;pending=null;last=0;clearRemote()}
+  function unclaim(){cloud?.reset();virtual.stop();movies?.clear();desktop.dispose();bridge.interrupt('主控已离开');ai.reset();assistant.reset();menu=choices();owner='';operator='';frame=null;pending=null;last=0;clearRemote()}
   function fresh(){return !!owner && !!frame && clock()-last<=3500}
   const srv=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
@@ -120,6 +147,18 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
           if(owner&&movies?.video(path,req,res))return;
           return fail(404,'没有可供此窗口读取的角色文件。')
         }
+        if(path==='/cutout/face_landmarker.task'){
+          const model=join(visionDir,'face_landmarker.task');
+          if(!owner||!controlDesk||!hasVision()||!existsSync(model))return fail(404,'本机换脸组件未安装。');
+          return send(200,readFileSync(model),'application/octet-stream')
+        }
+        if(visionFiles.has(path)){
+          if(!owner||!hasVision())return fail(404,'本机人像组件未安装。');
+          return send(200,readFileSync(join(visionDir,path.slice(8))),visionFiles.get(path))
+        }
+        if(path==='/mask-worker.mjs'||path==='/face-worker.mjs'){
+          res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'")
+        }
         const file=pages.get(path);
         if(file) return send(200,readFileSync(join(HERE,'public',file)),type[file.split('.').pop()]);
         if(path==='/favicon.ico'){res.writeHead(204);return res.end()}
@@ -133,20 +172,59 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
       const native=path.startsWith('/api/desktop/'),operation=native?path.slice('/api/desktop/'.length):'';
       const role=path.startsWith('/api/roles/'),roleOp=role?path.slice('/api/roles/'.length):'',roleChunk=roleOp==='chunk';
       const controller=()=>owner&&req.headers['x-desk-token']===owner&&req.headers['x-operator-proof']===operator;
-      const media=path==='/api/bridge/chunk'||operation==='frame'||operation==='read';
-      if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!==((media||roleChunk)?'application/octet-stream':'application/json'))return fail(403,'仅接受同源 JSON 指令');
+      const capture=path.startsWith('/api/devices/'),kind=capture?path.slice('/api/devices/'.length):'';
+      const face=path.startsWith('/api/face-cloud/'),faceOp=face?path.slice('/api/face-cloud/'.length):'',faceChunk=faceOp==='chunk';
+      const media=path==='/api/bridge/chunk'||operation==='frame'||operation==='read'||kind==='video'||kind==='pcm';
+      if(req.method!=='POST'||req.headers.origin!==origin||req.headers['content-type']!==((media||roleChunk||faceChunk)?'application/octet-stream':'application/json'))return fail(403,'仅接受同源 JSON 指令');
       // Same-origin companion windows do not receive a main-document Referer or operator capability.
-      if((native||role||path==='/api/claim'||path.startsWith('/api/assistant/')||path.startsWith('/api/assist/')||path.startsWith('/api/bridge/'))&&
+      if((native||role||capture||face||path==='/api/claim'||path.startsWith('/api/assistant/')||path.startsWith('/api/assist/')||path.startsWith('/api/bridge/'))&&
          (req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'||
-          (native||role||req.headers['sec-fetch-site'])&&req.headers.referer!==origin+'/'))return fail(403,'请使用电脑端主控页');
+          (native||role||capture||face||req.headers['sec-fetch-site'])&&req.headers.referer!==origin+'/'))return fail(403,'请使用电脑端主控页');
+      if(face&&(!cloud||!controller()))return fail(403,'云端预制仅供本机直播主控操作。');
+      if(capture&&!controller())return fail(403,'虚拟设备仅供原主控操作。');
       if(role&&(!movies||!controller()))return fail(403,'本机视频库仅供原主控操作。');
       const mediaOK=()=>controller()&&fresh()&&
         !['stopped','manual','ended','error'].includes(frame.phase)&&!commands.some(c=>['stop','take','pause'].includes(c.action));
       if(media&&!mediaOK())return fail(403,'仅限主控本机节目内容');
       let chunks=[],size=0;
-      for await(const buf of req){if((size+=buf.length)>(roleChunk?CHUNK:native&&media?3200000:media?1600000:['startReader','facts'].includes(operation)?131072:12000))return fail(413,'指令过大');chunks.push(buf)}
+      const limit=kind==='pcm'?3840*8:kind==='video'?3200000:roleChunk||faceChunk?CHUNK:native&&media?3200000:media?1600000:['startReader','facts'].includes(operation)?131072:12000;
+      for await(const buf of req){if((size+=buf.length)>limit)return fail(413,'指令过大');chunks.push(buf)}
+      if(face){
+        const valid=()=>controller()&&fresh()&&['idle','paused','ended'].includes(frame.phase)&&
+          !commands.some(c=>['stop','take','resume'].includes(c.action));
+        if(!controller()||faceOp!=='release'&&!valid())return fail(409,'请在主控就绪、暂停节目后预制。');
+        const raw=Buffer.concat(chunks),payload=faceChunk?raw:JSON.parse(raw);
+        if(!payload||typeof payload!=='object'||Array.isArray(payload))return fail(400,'预制指令格式错误。');
+        const unlock=(sealed,op,settings)=>channel.unlock(sealed,operator,1,op,settings);
+        try{
+          const info=await cloud.run(faceOp,payload,{headers:req.headers,valid,unlock,res});
+          if(!res.headersSent)return send(200,info);
+          return
+        }catch(e){
+          if(res.headersSent)return res.destroy();
+          return e instanceof PublicError?fail(e.status,e.message):fail(503,'无法访问 E 盘预制目录，请检查本机存储。')
+        }
+      }
+      if(capture){
+        if(!controller())return fail(403,'主控会话已更换。');
+        const id=req.headers['x-program-id'],body=Buffer.concat(chunks);
+        try{
+          if(kind==='status')return send(200,await virtual.check());
+          if(kind==='stop'&&id){virtual.stop(id);return send(200,{ok:true})}
+          if(!mediaOK())return fail(409,'节目已暂停、接管或结束。');
+          if(kind==='start')return send(200,await virtual.start(JSON.parse(body),()=>!res.destroyed&&mediaOK()));
+          if(media)return send(200,await virtual.push(id,kind,body));
+          return fail(400,'设备指令无效。')
+        }catch(e){if(e instanceof PublicError)return fail(e.status,e.message);return fail(400,'虚拟设备指令失败。')}
+      }
       if(role){
         if(!controller())return fail(403,'请回到原主控。');
+        if(roleOp==='set-wide'||roleOp==='set-tall'||roleOp==='set-speech'){
+          const media=roleOp.slice(4);
+          if(!roomKit?.info||media==='speech'&&!roomKit.info.motion)return fail(404,'未安装此布景素材。');
+          try{return send(200,roomKit.read(media),{wide:'image/png',tall:'video/mp4',speech:'image/webp'}[media])}
+          catch{return fail(422,'本机布景文件未能读取，请保留原画面。')}
+        }
         const body=Buffer.concat(chunks);
         const payload=roleChunk?body:JSON.parse(body.toString('utf8'));
         if(!payload||typeof payload!=='object'||Array.isArray(payload))return fail(400,'角色指令格式错误。');
@@ -160,6 +238,15 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
       }
       if(native){
         if(!controller())return fail(403,'请在原主控窗口操作。');
+        if(operation==='auditionFile'&&controlDesk){
+          try{return send(200,await readFile(auditionFile),'audio/mpeg')}
+          catch{return fail(404,'试播录音不可用，请选择其他本机文件。')}
+        }
+        if(controlDesk&&faceDemo.has(operation)){
+          const [file,mime]=faceDemo.get(operation);
+          try{return send(200,await readFile(file),mime)}
+          catch{return fail(404,'预录视频示例缺失，请选择本机素材。')}
+        }
         if(operation==='bankWelcome')return bank?send(200,bank.welcomes):fail(404,'未安装本机语音包。');
         if(operation==='attention'){
           attention();
@@ -188,11 +275,11 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
       if(path==='/api/claim'){
         if(owner && !authorized)return fail(409,'已有主控，请返回原窗口');
         if(!owner||data.fresh){
-          if(owner){movies?.clear();desktop.dispose();bridge.interrupt('主控已切换');ai.reset();assistant.reset();clearRemote();frame=null;pending=null}
+          if(owner){cloud?.reset();virtual.stop();movies?.clear();desktop.dispose();bridge.interrupt('主控已切换');ai.reset();assistant.reset();clearRemote();frame=null;pending=null}
           channel??=sessionChannel();ai.restore();assistant.restore();
           owner=secret();operator=secret()
         }
-        last=clock();return send(200,{key:owner,operator,spki:channel.publicSpki,layoutPreview:process.argv.includes('--layout-preview'),videos:!!movies,portrait:!!art?.(),samples:known.map((_,i)=>i).filter(i=>!!clips(i)),voiceBank:bank?.info,voiceError:voiceBank?.error});
+        last=clock();return send(200,{key:owner,operator,spki:channel.publicSpki,personMask:hasVision(),roomSet:roomKit?.info,setError:roomKit?.error,layoutPreview:process.argv.includes('--layout-preview'),controlDesk,hasFaceDemo:controlDesk&&[...faceDemo.values()].every(([file])=>existsSync(file)),hasAudition:controlDesk&&existsSync(auditionFile),videos:!!movies,portrait:!!art?.(),samples:known.map((_,i)=>i).filter(i=>!!clips(i)),voiceBank:bank?.info,voiceError:voiceBank?.error});
       }
       if(path==='/api/pair'){
         if(!fresh() || !pin || clock()>=expires || tries>=5)return fail(403,'配对码已失效，请从电脑重新生成');
@@ -213,7 +300,8 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
         if(duplicate)return send(202,{ticket:duplicate.ticket});
         if(['stop','take'].includes(data.action))desktop.stopMedia();
         if(['pause','mute','skip'].includes(data.action))desktop.interrupt();
-        if(['stop','take','pause'].includes(data.action))bridge.interrupt('已暂停或接管，本机节目源已断开。');
+        if(['stop','take','resume'].includes(data.action))cloud?.reset();
+        if(['stop','take','pause'].includes(data.action)){virtual.stop();bridge.interrupt('已暂停或接管，本机节目源已断开。')}
         if(['stop','take'].includes(data.action)){commands=[];ai.abortSetup();ai.cancel();assistant.cancel()}
         else if(commands.length>=6||commands.some(x=>x.action==='stop'||x.action==='take'))return fail(429,'上一条控制指令仍在处理');
         commands.push({action:data.action,id:clean(data.id,52),ticket:++serial,at:clock()});
@@ -329,7 +417,10 @@ export function makeServer({clock=Date.now,clips=localClip,ai=createAssist({cloc
           return send(200,{code:pin,seconds:120});
         case '/api/revoke':clearRemote();return send(200,{ok:true});
         case '/api/frame':
-          if(['stopped','manual','error','ended'].includes(data.frame?.phase)||data.frame?.phase==='paused'&&['story','reply'].includes(frame?.phase))bridge.interrupt('暂停、接管或节目结束，编码已断开。');
+          if(!['idle','paused','ended'].includes(data.frame?.phase))cloud?.reset();
+          if(['stopped','manual','error','ended'].includes(data.frame?.phase)||data.frame?.phase==='paused'&&['story','reply'].includes(frame?.phase)){
+            virtual.stop();bridge.interrupt('暂停、接管或节目结束，编码已断开。')
+          }
           format=formatFor(data.format).id;program=clean(data.program,40);
           frame=staged(data.frame);menu=choices(data.menu); last=clock();if(['manual','stopped','error'].includes(frame.phase)){ai.abortSetup();assistant.cancel()}if(['manual','ended','stopped','error'].includes(frame.phase)){ai.cancel();desktop.stopMedia()}
           if(frame.phase==='paused'||frame.muted)desktop.interrupt();
@@ -355,6 +446,7 @@ export function launch({ai}={}){
     voiceBank:loadVoiceBank(join(HERE,'..','本机语音','voice.ndvoice')),
     assistant:createAssist({vault:windowsVault(join(dataFolder(),'主控助手')),timeoutMs:45000}),roleFolder:join(dataFolder(),'角色视频'),
     attention:()=>{if(process.argv.includes('--managed'))console.log('NIGHTDESK_ATTENTION')},
+    roomKit:localSet(join(dataFolder(),'本机布景')),
     roleSample:join(HERE,'..','角色包示例','栖月·窗边夜读.ndrole')});
   server.on('error',err=>{if(err.code==='EADDRINUSE')console.log('NIGHTDESK_BUSY');console.error(err.code==='EADDRINUSE'?'端口已在使用。若已经启动，请返回原窗口；不要重复打开。':'启动失败：'+err.message);process.exitCode=1});
   server.listen(port,'127.0.0.1',()=>{

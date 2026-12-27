@@ -129,7 +129,9 @@ export function giftScenes(env){
    if(!hits.length){extra='「'+gifts[0]+'」未绑定此平台';render();return}
    extra='';
    const swap=hits.find(o=>o.action==='scene'&&o.scene!==main().id&&find(o.scene));
-   if(!r.temporaryScene&&swap){
+   if(swap&&env.studio.feed.shots?.holdBackground){
+     extra='背景已固定 · 本次不换景';r.tell('SHOT_BLOCKED',{reason:'已固定背景'})
+   }else if(!r.temporaryScene&&swap){
      r.temporaryScene=find(swap.scene);
      sceneText=swap.gift+' · '+r.temporaryScene.name+' · '+duration+' 秒后回主景';
      r.tell('SCENE_TEMPORARY');
@@ -144,6 +146,7 @@ export function giftScenes(env){
  }
  function event(e){
    voice.event(e);
+   if(e.type==='BASE_SCENE'&&r.temporaryScene){returnScene();render()}
    if(e.type==='ACTOR_SWITCH')render();
    if(e.type==='REMOVE_PACK'||e.type==='RESTORED'){
      const left=rules.filter(validScene);

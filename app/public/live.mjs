@@ -72,6 +72,13 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    };
    bind(open,openWindow);bind(close,()=>stopWindow())
  }
+ const roomShapes=$('roomAspect').querySelectorAll('[data-room-aspect]');
+ for(const button of roomShapes)button.onclick=()=>{
+   if(shape.disabled)return;
+   const next=shape.value.replace(/^[^-]+/,button.dataset.roomAspect);
+   if(shape.value===next)return;
+   shape.value=next;shape.onchange()
+ };
  $('preview').dataset.layout=shape.value.split('-')[0];
  function windowControls(locked){
    const web=feed.window&&!feed.window.closed,streaming=!!feed.bridgeActive;
@@ -84,6 +91,10 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
      $(open).disabled=locked||!!host||streaming||!!closingWindow;
      put(open,web?'切到独立窗口':'打开独立窗口');
      put(status,message)
+   }
+   for(const button of roomShapes){
+     button.disabled=shape.disabled;
+     button.setAttribute('aria-pressed',String(shape.value.startsWith(button.dataset.roomAspect)))
    }
    $('openWebProgram').disabled=!!host||streaming||locked;
    const open=!!host?.presented;
@@ -305,7 +316,7 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    put('replyState',state);put('answerLine',answer);put('replyWhy',why);
    $('responseNow').dataset.state=tone;
    $('dismissReply').hidden=!busy;
-   put('liveTotals','新留言 '+a.total+' · 已回应 '+a.spoken);
+   put('liveTotals','新留言 '+a.total+' · 已回应 '+pace.stats.completed);
    a.rows=a.rows.filter(item=>{
      const expired=r.now()-item.at>=60000;
      if(expired&&a.turn===item&&!busy)a.turn=null;
@@ -373,6 +384,7 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    let pick=null,matchedRule=null;
    for(const row of rows){
      row.state=row.urgent?'urgent':row.filtered?'filtered':first?'old':'';
+     row.program=r.story;row.actor=r.actor;row.format=r.format;
      if(!row.filtered&&!result.hold&&!notices.paused){
        const previous=r.groups.find(g=>g.text===row.text&&!g.done&&g.origin?.key===a.origin?.key);
        row.group=r.receive(row.text,a.origin);
@@ -404,9 +416,43 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
      if(pick&&pick!==matchedRule.row)pick.reason='优先处理命中规则的留言';
      pick=matchedRule.row;pick.topic='关键词 · '+matchedRule.rule.words
    }
-   if(pick)routePick(a,pick,matchedRule);
    if(!first)insight?.observe(rows,result);
+   if(pick)routePick(a,pick,matchedRule);
    update()
+ }
+ function localAnswer(row){
+   const a=source,g=row.group;
+   if(!a?.running||a.cropping||!a.rows.includes(row)||a.origin.room!==$('chatRoom').value||
+      row.program!==r.story||row.actor!==r.actor||row.format!==r.format)return {status:'来源或节目已变，请选择新留言'};
+   const turn=a.turn?.group===g&&g?a.turn:row;
+   if(turn.spoken)return {status:'已播完'};
+   if(g&&g===r.reply)return {status:'正在播出 · '+g.label};
+   if(g&&(g===r.pending||g===r.waiting))return {status:g===r.pending?'等停顿 · '+g.label:'准备中',cancel:true};
+   if(turn.finished)return {status:turn.reason};
+   if(row.filtered||row.urgent||row.state==='old'||!g)return {status:'仅供查阅，请选择新留言'};
+   if(g.done||!r.groups.includes(g)||r.now()-g.since>=60000)return {status:'留言已失效'};
+   if(factsChanging)return {status:'正在更新资料'};
+   const entry=insight.lookup(row.text);
+   if(!entry)return {status:'没有可用的本机答案'};
+   const saved=studio.phrases.find(p=>director.acceptsPhrase(p)&&p.line===entry.reply);
+   if(!saved&&!director.hasRecording(entry.reply))return {status:'当前角色缺少这句录音'};
+   if(notices.paused||manualHold||r.handover||r.swap||studio.audition||a.off)return {status:'接管、暂停或切换中'};
+   if(a.mode==='review'||!pace.respond)return {status:'仅看留言，未启用接话'};
+   if(r.muted||!sound.lanes.reply.gain.value)return {status:'回复已静音'};
+   if(r.phase!=='story'||r.canSkip)return {status:r.canSkip?'已有其他待播内容':'请先播放节目'};
+   if(!r.story.clips.slice(r.part).some(c=>c.canReply)||r.now()-g.since+r.snapshot().next*1000>=60000)return {status:'有效期内没有互动停顿'};
+   return {entry,saved,status:saved?r.actor.name+' · 原声短句':director.bankName+' · 本机录音'}
+ }
+ function sendAnswer(row,expected){
+   const {entry,saved,status}=localAnswer(row);
+   if(!entry||entry!==expected)throw Error(entry?'答案已变，请重新查资料':status);
+   const g=row.group,previous=source.turn;
+   source.turn=row;
+   g.fact=entry.id;g.online=false;g.model='';
+   try{
+     tools.execute(g,{type:saved?'recording':'say',value:saved?saved.id:entry.reply,move:'nod',words:'资料库'})
+   }catch(e){source.turn=previous;throw e}
+   tools.selected(g);update()
  }
  function routePick(a,pick,matchedRule){
    const g=pick.group;
@@ -645,7 +691,7 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
        for(const t of stream.getTracks())t.stop();
        throw Error('已停止共享。请在「窗口」中只选互动面板，不能选整个屏幕或浏览器标签页。')
      }
-     active=source={stream,origin:selectedOrigin,running:false,mode:settings.mode,settings,remaining:settings.limit||0,rows:[],total:0,spoken:0,play,story};
+     active=source={stream,origin:selectedOrigin,running:false,mode:settings.mode,settings,remaining:settings.limit||0,rows:[],total:0,play,story};
      put('readerStatus','正在准备互动窗口预览。若持续无画面，请恢复该窗口后重选。');update();
      track.onended=()=>{if(source===active){
        notices.warn('reader','消息窗口共享已结束，弹幕识别已停止。请重新接入。');
@@ -687,6 +733,7 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    if(['REPLY_START','ASSIST_REVIEW','MODEL_SWITCH','SERVICE_OK'].includes(e.type))notices.clear('assist');
    if(e.type==='ACTOR_SWITCH')voicePolicy();
    pace.event(e);welcome.event(e);
+   const row=source?.turn;
    if(['HARD_STOP','HUMAN_TAKEOVER','AUDIO_ERROR','PROGRAM_END'].includes(e.type)){
      stopReader('节目已结束或接管，窗口共享已停止。');
      stopWindow('节目画面已关闭。')
@@ -694,20 +741,19 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    if(source?.mode==='smart'&&e.type==='MODEL_SWITCH'){
      source.off='设置已变化，已停止在线回应。请重新接入。';cancelAuto('回复服务已变化')
    }
-   if(source&&(e.type==='PAUSE'||e.type==='MUTE'&&r.muted))cancelAuto('已暂停或静音');
-   const row=source?.turn;
+   if(source&&(e.type==='PAUSE'||e.type==='MISSING_STORY'||e.type==='MUTE'&&r.muted))cancelAuto('已暂停或静音');
    if(row&&!row.finished){
      if(e.type==='REPLY_START'&&r.reply===row.group){row.playing=true;row.line=r.reply.line}
      else if(e.type==='REPLY_FINISH'&&row.playing){
-       source.spoken++;row.reason='已回应';row.finished=row.spoken=true;row.time=stamp()
-     }else if(![r.waiting,r.pending,r.reply].includes(row.group)&&['CANCEL_REPLY','SKIP_REPLY','REPLY_EXPIRED','REPLY_UNAVAILABLE','CLEAR_UNPLAYED','ACTOR_SWITCH','PAUSE','CUE','NOT_READY'].includes(e.type)){
-       row.reason=e.type==='REPLY_EXPIRED'?'已过期':'已取消';row.finished=true;row.state=''
+       pace.stats.completed++;row.reason='已回应 · 已播完';row.finished=row.spoken=true;row.time=stamp()
+     }else if(![r.waiting,r.pending,r.reply].includes(row.group)&&['CANCEL_REPLY','SKIP_REPLY','REPLY_EXPIRED','REPLY_UNAVAILABLE','CLEAR_UNPLAYED','ACTOR_SWITCH','PAUSE','CUE','NOT_READY','AUDIO_ERROR','MISSING_STORY','NEXT_STORY','PROGRAM_END','HARD_STOP','HUMAN_TAKEOVER'].includes(e.type)){
+       row.reason=e.type==='REPLY_EXPIRED'?'已过期':e.type==='AUDIO_ERROR'?'播出中断':'已取消';row.finished=true;row.state=''
      }
    }
    update()
  }
  function dispose(){disposed=true;stopReader(undefined,false);stopWindow(undefined,false);welcome.dispose()}
- update();return {event,update,dispose,reviewMessage,openRules:pace.open,synchronizeFacts,
+ update();return {event,update,dispose,reviewMessage,openRules:pace.open,synchronizeFacts,localAnswer,sendAnswer,
    attachInsight(callbacks){insight=callbacks},
    get modelVerified(){return pace.verified},
    formatChanged(){
@@ -719,7 +765,9 @@ export function liveDesk({radio:r,sound,studio,director,auth,relay,bind,notify,p
    get pendingHuman(){return notices.paused},
    get captureMode(){return source?.cropping||source&&!source.running?'crop':source?.mode},
    get repliesPaused(){return !!(source?.off||manualHold)},get manualHold(){return manualHold},holdAutomation,
-   get canHost(){return welcome.ready()&&!welcome.dueSoon&&pace.quiet&&!pace.stats.arrival},
+   get canHost(){return welcome.ready()&&pace.quiet&&!pace.stats.arrival},
+   get welcomeSoon(){return welcome.dueSoon},
+   get welcomeLines(){return welcome.rotation},
    hostLine:line=>welcome.insert('host','',line),cancelHost:welcome.cancelHost,
    connect(next){tools=next;update()},capture:()=>source?.origin,
    sourceChanged(){hint='';update()},importWelcome:welcome.importWelcome,speech:(line,signal,windows=false)=>request(windows?'windowsSpeech':'welcome',{line},signal),

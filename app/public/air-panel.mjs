@@ -20,7 +20,7 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
  function shortClips(held){
    const list=studio.phrases.filter(p=>director.acceptsPhrase(p));
    const disabled=r.phase!=='story'||r.muted||held||r.canSkip&&!change;
-   const key=JSON.stringify([r.actor.id,disabled,change,list.map(p=>p.id)]);
+   const key=JSON.stringify([r.actor.id,disabled,r.busy,held,change,list.map(p=>p.id)]);
    if(key===clipKey)return;
    clipKey=key;
    const target=$('shortcuts05');target.replaceChildren();
@@ -28,20 +28,62 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
    if(!list.length)target.append(button('＋ 添加原声短句',()=>{go('library');$('phrasesPanel').open=true;$('phrasesPanel').scrollIntoView({block:'nearest'})},r.busy||held));
    if(!list.length&&r.busy)target.append(el('span','暂停后可添加'))
  }
+ let filter='all',scope='',room,selected=null,answer=null;
+ const resetAnswer=()=>{selected=answer=null;$('studioAnswer').hidden=true};
+ $('studioAsk').addEventListener('input',resetAnswer);
+ $('studioTry').addEventListener('click',resetAnswer);
+ function lookup(row){
+   $('studioAsk').value=row.text;$('studioTry').click();
+   selected=row;showAnswer()
+ }
+ function showAnswer(){
+   if(!selected)return;
+   answer=live.localAnswer(selected);
+   $('studioAnswer').hidden=false;
+   put('answerStatus',answer.status);
+   $('answerQueue').hidden=!answer.entry&&!answer.cancel;
+   put('answerQueue',answer.cancel?'取消排队':'下个停顿播')
+ }
+ bind('answerQueue',()=>{
+   if(answer.cancel){
+     if(live.localAnswer(selected).cancel)action('skip')
+   }else live.sendAnswer(selected,answer.entry);
+   showAnswer()
+ });
+ const filters=document.querySelectorAll('[data-air-filter]');
+ function selectFilter(value){
+   filter=value;
+   for(const tab of filters)tab.setAttribute('aria-pressed',String(tab.dataset.airFilter===value));
+   $('airRows').scrollTop=0
+ }
+ for(const tab of filters)tab.onclick=()=>{selectFilter(tab.dataset.airFilter);messages(live.state)};
  function messages(state){
-   const rows=state.rows,stats=state.stats;
+   const studioView=document.body.matches('[data-studio],[data-control]');
+   const nextRoom=$('chatRoom').value,nextScope=JSON.stringify([r.format,r.story.id,r.actor.id]);
+   if(room!==nextRoom||scope!==nextScope||selected&&!state.rows.includes(selected)){
+     resetAnswer();rowKey='';
+     scope=nextScope;
+     if(room!==nextRoom){room=nextRoom;selectFilter('all');$('studioAsk').value=''}
+     put('studioMatch','仅查本机资料，不发给模型，不播出。')
+   }
+   if(studioView)showAnswer();
+   const rows=!studioView||filter==='all'?state.rows:state.rows.filter(row=>!!row.spoken===(filter==='spoken')),stats=state.stats;
    put('airNumbers','弹幕\u00a0'+stats.comments+'　进场\u00a0'+stats.entries+'　欢迎\u00a0'+stats.greetings+'　接话\u00a0'+stats.answers);
    put('airPanel',state.connected?'查看实时选区':'接入弹幕');
    put('airEngine',state.engine.split(' · ')[0]||'');
-   const empty=state.reading?'已连接。发一句新留言试试。':state.cropping?'请确认识别范围。':'还没接入聊天窗口。';
-   const key=JSON.stringify([empty,rows.map(row=>[row.text,row.reason,row.state,row.spoken])]);
+   const empty=state.rows.length?'本次筛选没有留言。':state.reading?'已连接。发一句新留言试试。':state.cropping?'请确认识别范围。':studioView?'点「接入弹幕」，选取互动消息窗口。':'还没接入聊天窗口。';
+   const key=JSON.stringify([studioView,empty,rows.map(row=>[row.group?.id,row.at,row.text,row.reason,row.state,row.spoken,row.urgent,row.filtered])]);
    if(key!==rowKey){
      rowKey=key;const box=$('airRows'),position=box.scrollTop;box.replaceChildren();
-     if(!rows.length)box.append(el('p',empty));
+     if(!rows.length)box.append(el('p',empty,'emptyFeed'));
      for(const row of rows){
        const n=el('div',null,'airRow');
        n.dataset.state=row.urgent?'urgent':row.spoken?'spoken':row.state||'';
-       n.append(el('strong',row.text),el('span',row.reason||'仅显示'));box.append(n)
+       n.append(el('strong',row.text),el('span',row.reason||'仅显示'));
+       if(studioView&&!row.urgent&&!row.filtered&&!row.spoken){
+         n.append(button('查资料',()=>lookup(row),false,'lookupAir'))
+       }
+       box.append(n)
      }
      if(position>0)box.scrollTop=position
    }
@@ -54,14 +96,18 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
    $('roundGauge').max=online?state.limit:1;$('roundGauge').value=online?state.remaining:0;
    $('roundGauge').hidden=!online
  }
+ function clock(v){
+   put('airTime',v.duration?'第 '+v.part+' / '+v.count+' 段 · '+stamp(v.elapsed)+' / '+stamp(v.duration):'准备好录音后显示进度');
+   $('airProgress').value=v.progress
+ }
  function update(v){
    const state=live.state,item=current(),held=state.hold;
    if(!item||r.reply)change=false;
    const until=r.story.clips.slice(r.part).some(c=>c.canReply);
    put('airSequence',(r.busy?'正在讲':v.status)+' · '+(r.queue.length?'第 '+(r.index+1)+' 篇，共 '+r.queue.length+' 篇':'暂无节目'));
    put('airTitle',v.title);$('airTitle').title=v.title;
-   put('airTime',v.duration?'第 '+v.part+' / '+v.count+' 段 · '+stamp(v.elapsed)+' / '+stamp(v.duration):'准备好录音后显示进度');
-   put('airSeconds',until&&v.duration?String(Math.ceil(v.next)):'—');$('airProgress').value=v.progress;
+   clock(v);
+   put('airSeconds',until&&v.duration?String(Math.ceil(v.next)):'—');
    $('line05').dataset.tone=held?'urgent':item?'active':'rest';
    $('lineActions').hidden=held||!item;$('helpActions').hidden=!held;
    $('lineReplace').hidden=!!r.reply;$('lineReplace').disabled=!studio.phrases.some(p=>director.acceptsPhrase(p));
@@ -82,12 +128,14 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
      put('lineDetail',detail)
    }
    shortClips(held);messages(state);
-   const needs=!r.busy&&r.phase!=='stopped'&&$('play').hidden;
-   put('airPlay',needs?$('quickLocal').hidden?'选择故事':$('quickLocal').textContent:r.phase==='stopped'?'解除急停':r.busy?'暂停':r.phase==='manual'?'关麦并继续':r.phase==='paused'?'继续':'播放');
+   const needs=!r.busy&&!['stopped','manual'].includes(r.phase)&&$('play').hidden;
+   put('airPlay',needs?$('quickLocal').hidden?'选择故事':$('quickLocal').textContent:r.phase==='stopped'?'解除急停':r.busy?'暂停':r.phase==='manual'?$('play').hidden?'结束接管':'关麦并继续':r.phase==='paused'?'继续':'播放');
    $('airPlay').disabled=needs?!$('quickLocal').hidden&&$('quickLocal').disabled:$('play').disabled;
    $('airTake').disabled=$('take').disabled||r.phase==='manual';
    put('airMute',r.muted?'恢复节目声':'节目静音');
    $('airMute').setAttribute('aria-pressed',String(r.muted));
+   $('airMute').disabled=r.phase==='stopped';
+   $('airMute').title=r.phase==='stopped'?'请先解除急停，再调节节目声音。':'控制接收端的节目声音';
    const left=r.queue.slice(r.index+1).reduce((s,item)=>s+item.clips.reduce((n,c)=>n+c.duration,0),Math.max(0,v.duration-v.elapsed));
    put('airLeft',left?'本轮剩 '+stamp(left):'');
    put('airSuspend',live.manualHold?'恢复互动':'暂停互动');
@@ -98,7 +146,7 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
    $('airNext').disabled=!next||$('queueNext').disabled||held
  }
  bind('airPlay',()=>{
-   if($('play').hidden&&r.phase!=='stopped')return $('quickLocal').hidden?prepare():$('quickLocal').click();
+   if($('play').hidden&&!['stopped','manual'].includes(r.phase))return $('quickLocal').hidden?prepare():$('quickLocal').click();
    $('play').click()
  });
  bind('airTake',()=>action('take'));bind('airMute',()=>action('mute'));
@@ -106,7 +154,7 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
  bind('airSuspend',()=>live.holdAutomation(!live.manualHold));
  bind('airNext',()=>$('queueNext').click());
  bind('lineSkip',()=>action('skip'));
- bind('lineReplace',()=>{change=!change;shortClips(false);if(change)$('shortcuts05 button')?.focus()});
+ bind('lineReplace',()=>{change=!change;shortClips(false);if(change)$('shortcuts05').querySelector('button:not(:disabled)')?.focus()});
  bind('holdTake',()=>{
    if(r.phase==='story'&&r.story.clips.slice(r.part).some(c=>c.canReply)){
      r.handover=!r.handover;notify(r.handover?'将在下一个停顿接管，麦克风仍关闭。':'已取消接管预约。')
@@ -114,5 +162,5 @@ export function onAir({radio:r,studio,live,action,bind,el,button,put,director,no
  });
  bind('helpResume',()=>{r.handover=false;$('resumeReplies').click()});
  bind('airPanel',chat);
- return {update}
+ return {update,clock,get filter(){return filter}}
 }

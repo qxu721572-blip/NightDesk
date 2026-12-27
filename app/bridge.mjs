@@ -22,6 +22,10 @@ const expected=async()=>{
  }catch{return false}
 };
 const guarded=async()=>{if(!await expected())fail(503,'未找到已校验的本机 FFmpeg 9.0.2。当前不启动编码器，请用独立节目窗。')};
+export async function mediaBinary(){
+ if(!await expected())fail(503,'未找到已校验的 FFmpeg 9.0.2，无法准备云端素材。仍可使用本机合成。');
+ return binary
+}
 const localEnv=()=>Object.fromEntries(['SystemRoot','WINDIR','TEMP','TMP','USERPROFILE','LOCALAPPDATA','APPDATA','SystemDrive'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
 function engine(args,options={}){
  const p=spawn(binary,[...fixed,...args],{windowsHide:true,env:localEnv(),stdio:['pipe','pipe','ignore'],...options});
@@ -51,6 +55,7 @@ const ready=m=>m&&m.tags.aac&&m.tags.avc&&m.tags.audio>10&&m.tags.video>10;
 const one=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{16,40}$/.test(id);
 const ID=()=>randomBytes(18).toString('base64url');
 const shortWait=ms=>new Promise(done=>setTimeout(done,ms));
+const connectedLifetime=7200000;
 export function createBridge(){
  let ref=null,last='未建立节目源',probe=null;
  const alive=h=>h===ref&&!!h;
@@ -66,7 +71,7 @@ export function createBridge(){
    if(probe){probe.abort();probe=null}
  }
  const status=()=>{const h=ref;return h?{active:true,id:h.id,linked:!!h.response,flowing:!!ready(h.m),
-   url:h.response?'':h.url,expires:h.response?0:Math.max(0,Math.ceil((h.until-Date.now())/1000)),...h.m.tags}:
+   url:h.response?'':h.url,expires:h.response?0:Math.max(0,Math.ceil((h.until-Date.now())/1000)),endsAt:h.endsAt||null,...h.m.tags}:
    {active:false,note:last}};
  function touch(h,ms=6000){clearTimeout(h.stall);h.stall=setTimeout(()=>{if(alive(h))close('节目流长时间没有数据，已断开。')},ms);h.stall.unref()}
  async function start(origin,valid){
@@ -85,7 +90,8 @@ export function createBridge(){
    clearTimeout(h.deadline);h.response=res;const failed=()=>{if(alive(h))close('编码器离开或数据异常，请重新生成地址。')};
    res.on('close',failed);res.on('error',failed);
    res.writeHead(200,{'Content-Type':'video/x-flv','Accept-Ranges':'none','Connection':'close'});res.flushHeaders();touch(h,12000);
-   h.max=setTimeout(()=>{if(alive(h))close('本次本机节目源达到两小时安全上限。')},7200000);h.max.unref();
+   h.endsAt=Date.now()+connectedLifetime;
+   h.max=setTimeout(()=>{if(alive(h))close('本次本机节目源达到两小时安全上限。')},connectedLifetime);h.max.unref();
    return true
  }
  async function chunk(id,seq,buf,valid){

@@ -7,8 +7,9 @@ $zip = (Resolve-Path -LiteralPath $Package).ProviderPath
 $expected = '7f968687cbb6a22d33fe9c928710d37415bd0adc9b014d0cd1502c50ad3c409b'
 $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
 $preview = $actual -eq '12ef558be825e7f69fb8b0e9220c76c95d6dcdc25f263cd3f5085db5ffa08848'
-if (!$preview -and $actual -ne $expected) {
-    throw '校验值不一致。请使用本版原始 Windows ZIP 或 v0.5.3-preview.1 的 Windows 预览包。'
+$consolePackage = $actual -eq '41afbfc0dd5905c3598f4068d947ff0b7fa19b2ffb8280d04f41a51d46f6c04a'
+if (!$consolePackage -and !$preview -and $actual -ne $expected) {
+    throw '校验值不一致。请使用原始 0.5.3 Windows ZIP 或预览 1、预览 2 的官方 Windows 压缩包。'
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -16,10 +17,18 @@ $programs = @(
     'app/LocalVoice.exe', 'app/LocalVault.exe', 'app/MessageReader.exe',
     'app/ProgramWindow.exe', 'app/WindowList.exe', 'app/BroadcastAwake.exe', 'app/runtime/node.exe'
 )
-if (!$preview) { $programs += '启动夜读电台.exe' }
-foreach ($part in @('app', 'app/runtime','app/reader','app/reader/licenses')) {
+if (!$preview -and !$consolePackage) { $programs += '启动夜读电台.exe' }
+$dirs = @('app','app/runtime','app/reader','app/reader/licenses')
+if ($consolePackage) {
+    $dirs += '本机抠像'
+    foreach ($item in @('LICENSE','NOTICE','来源.txt','换脸与口型来源.txt','vision_bundle.mjs',
+            'vision_wasm_module_internal.js','vision_wasm_module_internal.wasm','face_landmarker.task','selfie_segmenter.tflite')) {
+        $programs += '本机抠像/' + $item
+    }
+}
+foreach ($part in $dirs) {
     $path = Join-Path $root $part
-    if ($part.StartsWith('app/reader') -and !(Test-Path -LiteralPath $path)) {
+    if (($part.StartsWith('app/reader') -or $part -eq '本机抠像') -and !(Test-Path -LiteralPath $path)) {
         [IO.Directory]::CreateDirectory($path) | Out-Null
     }
     $dir = Get-Item -LiteralPath $path
@@ -29,7 +38,7 @@ foreach ($part in @('app', 'app/runtime','app/reader','app/reader/licenses')) {
 }
 $archive = [IO.Compression.ZipFile]::OpenRead($zip)
 try {
-    $prefix = if ($preview) { 'NightDesk-布局预览/NightDesk-0.5.3/' } else { 'NightDesk-0.5.3/' }
+    $prefix = if ($consolePackage) { 'NightDesk-直播控制台/NightDesk-控制台/' } elseif ($preview) { 'NightDesk-布局预览/NightDesk-0.5.3/' } else { 'NightDesk-0.5.3/' }
     $readerFiles = '^' + [regex]::Escape($prefix) + 'app/reader/(?:licenses/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$'
     $queue = @()
     foreach ($item in $archive.Entries) {
@@ -57,7 +66,8 @@ try {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destination, $false)
     }
     Write-Host "$($programs.Count) 个组件及许可文件已就绪，本次补齐 $($queue.Count) 个。"
-    if ($preview) { Write-Host '在源码根目录运行 .\app\runtime\node.exe .\app\server.mjs --layout-preview --open' }
+    if ($consolePackage) { Write-Host '$env:STORY_RADIO_PORT = 27637'; Write-Host '.\app\runtime\node.exe .\app\server.mjs --layout-preview --control-desk --open' }
+    elseif ($preview) { Write-Host '在源码根目录运行 .\app\runtime\node.exe .\app\server.mjs --layout-preview --open' }
     else { Write-Host '请双击根目录的「启动夜读电台.exe」。' }
 } finally {
     $archive.Dispose()

@@ -48,6 +48,16 @@ test('复盘 · 分开记录命中、播完、待核实与跳过，报告不含�
  assert.throws(()=>platformNumbers({peak:-1}),/非负整数/);
  assert.doesNotMatch(JSON.stringify(report),/不保存|秘密|sku/)
 });
+test('缺录音暂停计时并入场记，急停后可读取上一场的真实时长',()=>{
+ let now=1000,saved;
+ const j=journal({now:()=>now,save:v=>{saved=v},library:()=>[saved],format:()=>'story'});
+ j.event('STORY_START');now+=7000;j.sample({quiet:false});
+ j.event('MISSING_STORY');now+=9000;j.sample({quiet:true});
+ assert.equal(j.current.seconds,7);assert.equal(j.low,0);
+ assert.match(j.current.alerts.at(-1).message,/缺少录音/);
+ j.event('HARD_STOP');assert.equal(j.current,null);assert.equal(j.latest.seconds,7);
+ j.event('STORY_START');assert.equal(j.latest.seconds,0)
+});
 test('监看 · 低电平达到八秒才告警，主动静音、暂停和采样间断各自处理',()=>{
  let t=0;
  const j=journal({now:()=>t,save(){},library:()=>[],format:()=>'story'});

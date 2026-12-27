@@ -39,9 +39,15 @@ work/
 !app/public/music/waterlight.mp3
 !app/public/music/lantern.mp3
 !app/public/music/sundown.mp3
+!app/public/music/quiet-keys.mp3
 *.mp4
 *.webm
 *.mov
 *.m4v
 *.ndrole
 !角色包示例/栖月·窗边夜读.ndrole
+# Local console data, visual dependencies and machine settings
+本机抠像/
+试播素材/
+*.local.txt
+.serena/

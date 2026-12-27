@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseSkill,readPreferences,nextCue,selectLines,formats,formatFor} from '../public/skill-plan.mjs';
 import {Director} from '../public/director.mjs';
+import {Radio} from '../public/core.mjs';
 import {welcomeLine} from '../public/providers.mjs';
 
 test('skills · imported text is a short Chinese cue list, never an instruction or URL',()=>{
@@ -21,6 +22,26 @@ test('bank greetings follow only actors paired to that voice; individual clips s
  assert(!d.acceptsPhrase({...clip,line:'个人录音'}));
  radio.actor={id:'other'};assert(!d.acceptsPhrase(clip));
  assert(d.acceptsPhrase({actor:'other'}))
+});
+
+test('a shared bank clip plays at the next boundary under the active host, without changing its owner',()=>{
+ const clip={actor:'nd-backdrop',line:'欢迎',key:'greeting',bankId:'a'};
+ const sound={length:()=>2,play(){}};
+ const radio=new Radio({actor:{id:'silver'},scene:{},port:sound,queue:[{clips:[
+   {duration:3,canReply:true},{duration:7,canReply:true}
+ ]}]});
+ const d=new Director({radio,sound,bank:{actors:['nd-backdrop','silver'],name:'试播',greetings:['欢迎']}});
+ radio.play();
+ assert.throws(()=>d.queueRecorded({...clip,bankId:null}),/不属于当前角色/);
+ d.queueRecorded(clip);
+ radio.finish(radio.active.ticket);
+ assert.equal(radio.phase,'reply');
+ assert.equal(radio.active.clip.key,clip.key);
+ assert.equal(clip.actor,'nd-backdrop');
+ radio.finish(radio.active.ticket);
+ assert.equal(radio.phase,'story');
+ assert.equal(radio.part,1);
+ assert(!radio.canSkip);
 });
 
 test('skills · prefer the active voice pack, do not fill its gaps with a different narrator',()=>{

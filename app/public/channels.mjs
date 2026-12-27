@@ -28,6 +28,8 @@ export function channels({studio,radio:r,sound,playable,go,bind,notify,director:
  <h3>2　从电台接收节目</h3>
  <p class="note">若使用 OBS，请先在首页准备一篇故事。回到「专业控制 → 接入直播」并关闭独立节目窗，在 OBS 中添加「媒体源」，取消「本地文件」，把下方的临时本机地址填到「输入」。只保留这个来源的声音，关掉重复的桌面声和麦克风。没有 OBS？可以改走上面的官方工具接窗。</p>
  <label>编码器画幅<select id="encoderAspect"><option value="landscape">横屏 · 1280 × 720</option><option value="portrait">竖屏 · 720 × 1280</option></select></label>
+ <p class="note">临时地址须在 2 分钟内接入。接入后单次限 2 小时，到时这一路音画会中断。请提前安排接续。</p>
+ <strong id="relayClock" hidden></strong>
  <label class="check"><input type="checkbox" id="allowBridge">我同意仅把有权使用的节目交给这台电脑上的一个编码器。</label>
  <div class="row wrap"><button id="relayStart" class="main" disabled>生成临时本机地址</button><button id="relayStop" disabled>断开本机节目源</button></div>
  <div id="relayBox" hidden><label>只填到媒体源「输入」，不是推流地址<input id="relayURL" autocomplete="off" readonly></label><button id="relaySelect">选中地址，再按 Ctrl+C</button></div>
@@ -89,7 +91,8 @@ export function channels({studio,radio:r,sound,playable,go,bind,notify,director:
  function disconnect(note,local=false){
    const h=bridge;if(!h)return;
    bridge=null;clearTimeout(h.timer);if(h.rec&&h.rec.state!=='inactive')h.rec.stop();
-   feed.bridgeActive=false;feed.cleanup();$('relayBox').hidden=true;$('relayURL').value='';$('allowBridge').checked=false;
+   feed.bridgeActive=false;feed.encoder={state:'断开',note};$('relayClock').hidden=true;feed.cleanup();$('relayBox').hidden=true;$('relayURL').value='';$('allowBridge').checked=false;
+   if(!disposed)r.tell('DELIVERY_CHANGE',{reason:'编码器断开'});
    if(!local)api('stop',{id:h.id}).catch(()=>{});
    put('relayState',note);if(!disposed){notify(note);update()}
  }
@@ -112,6 +115,16 @@ export function channels({studio,radio:r,sound,playable,go,bind,notify,director:
      const s=await api('status');
      if(h!==bridge)return;
      if(!s.active||s.id!==h.id)return disconnect(s.note||'本机地址已失效。',true);
+     const remaining=s.linked?Math.max(0,Math.ceil((s.endsAt-Date.now())/1000)):s.expires;
+     const clock=[Math.floor(remaining/3600),Math.floor(remaining/60)%60,remaining%60].map(x=>String(x).padStart(2,'0')).join(':');
+     const state=s.flowing?'传输中':s.linked?'已连接 · 正在检验音画':'等待读取端';
+     if(s.flowing&&!feed.encoder?.flowing)r.tell('DELIVERY_CHANGE',{reason:'编码器传输中'});
+     feed.encoder={state,clock,flowing:s.flowing,linked:s.linked,remaining};
+     $('relayClock').hidden=false;
+     put('relayClock',(s.linked?'本机节目源剩余 ':'接入剩余 ')+clock);
+     if(s.linked&&remaining<=300&&!h.reminded){
+       h.reminded=true;notify('本机编码器节目源剩余不足 5 分钟，请安排接续。')
+     }
      if(s.linked){
        $('relayBox').hidden=true;$('relayURL').value='';
        emit(h);put('relayState',s.flowing?'已连接一个本机读取端 · '+feed.canvas.width+'×'+feed.canvas.height+'，H.264 + AAC。请在编码器查看画面和音量。未连接平台。':'一个本机读取端已连接。正在检查画音轨…')
@@ -157,6 +170,6 @@ export function channels({studio,radio:r,sound,playable,go,bind,notify,director:
  $('platformTarget').onchange=()=>{select();change()};$('channelRoute').onchange=route;$('allowBridge').onchange=update;
  bind('wechatAddress',()=>{$('channelRoute').value='encoder';route();$('encoderGuide').focus({preventScroll:true});$('encoderGuide').scrollIntoView({block:'start'})});
  bind('channelReview',()=>go('output'));bind('channelHome',()=>go('home'));
- function event(e){if(['HARD_STOP','PAUSE','HUMAN_TAKEOVER','AUDIO_ERROR','PROGRAM_END'].includes(e.type))disconnect('现场已暂停、结束或接管，编码器源已断开。')}
+ function event(e){if(['HARD_STOP','PAUSE','MISSING_STORY','HUMAN_TAKEOVER','AUDIO_ERROR','PROGRAM_END'].includes(e.type))disconnect('现场已暂停、结束或接管，编码器源已断开。')}
  select();return {update,event,dispose(){disposed=true;disconnect('主控结束')}}
 }
